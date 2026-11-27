@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+<rect width="1600" height="1000" fill="#14234a"/>
+<g fill="none" stroke-linecap="round">
+<path d="M-50 260 C200 120 380 380 620 240 S1000 80 1250 230 S1550 330 1700 200" stroke="#2f5ea8" stroke-width="38" opacity=".7"/>
+<path d="M-50 330 C220 200 400 460 650 310 S1020 160 1260 300 S1560 400 1700 270" stroke="#4f86c6" stroke-width="16" opacity=".8"/>
+<path d="M-50 520 C260 420 420 640 700 520 S1100 380 1350 500 S1600 600 1700 480" stroke="#25498c" stroke-width="44" opacity=".75"/>
+<path d="M-50 580 C260 480 440 700 720 580 S1110 440 1360 560" stroke="#7fb0e0" stroke-width="10" opacity=".7"/>
+<path d="M480 330 a110 110 0 1 1 1 0" stroke="#f2d06b" stroke-width="12" opacity=".8"/>
+<path d="M500 330 a80 80 0 1 1 1 0" stroke="#e8b84a" stroke-width="8" opacity=".8"/>
+<path d="M1180 420 a70 70 0 1 1 1 0" stroke="#f2d06b" stroke-width="9" opacity=".7"/>
+</g>
+<g fill="#f6dc7a">
+<circle cx="1380" cy="140" r="58"/><circle cx="1380" cy="140" r="92" fill="#f6dc7a" opacity=".18"/>
+<circle cx="180" cy="120" r="14"/><circle cx="180" cy="120" r="32" opacity=".2"/>
+<circle cx="860" cy="150" r="11"/><circle cx="860" cy="150" r="26" opacity=".2"/>
+<circle cx="1040" cy="300" r="9"/><circle cx="300" cy="420" r="10"/><circle cx="1500" cy="420" r="12"/>
+</g>
+<path d="M0 1000 L0 760 Q120 700 220 740 T420 720 Q560 660 700 760 T1000 740 Q1200 700 1340 770 T1600 740 L1600 1000Z" fill="#0d1733"/>
+<path d="M250 1000 C240 820 280 700 300 560 C320 700 340 820 340 1000Z" fill="#0a1228"/>
+</svg>

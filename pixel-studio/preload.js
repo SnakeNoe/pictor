@@ -1,0 +1,32 @@
+// Safe bridge between the UI and the main process.
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
+
+  openImage: () => ipcRenderer.invoke('dialog:open-image'),
+  readClipboardImage: () => ipcRenderer.invoke('clipboard:read-image'),
+  saveBytes: (opts) => ipcRenderer.invoke('dialog:save-bytes', opts),
+  savePDF: (opts) => ipcRenderer.invoke('dialog:save-pdf', opts),
+
+  saveProject: (opts) => ipcRenderer.invoke('project:save', opts),
+  openProject: (opts) => ipcRenderer.invoke('project:open', opts),
+  removeRecent: (fp) => ipcRenderer.invoke('recent:remove', fp),
+  pendingOpen: () => ipcRenderer.invoke('app:pending-open'),
+  onOpenPath: (cb) => ipcRenderer.on('app:open-path', (_e, p) => cb(p)),
+  pathForFile: (file) => {
+    try { return webUtils.getPathForFile(file); } catch { return ''; }
+  },
+
+  listBackgrounds: () => ipcRenderer.invoke('bg:list'),
+  addBackground: () => ipcRenderer.invoke('bg:add'),
+  removeBackground: (id) => ipcRenderer.invoke('bg:remove', id),
+
+  startEyedropper: () => ipcRenderer.invoke('eyedropper:start'),
+  getShot: () => ipcRenderer.invoke('eyedropper:get-shot'),
+  sendEyedropperResult: (value) => ipcRenderer.send('eyedropper:result', value),
+
+  onCloseRequest: (cb) => ipcRenderer.on('app:close-request', () => cb()),
+  confirmClose: () => ipcRenderer.send('app:confirm-close'),
+});

@@ -1,0 +1,53 @@
+{
+  "name": "pixel-studio",
+  "productName": "Pixel Studio",
+  "version": "0.1.0",
+  "description": "Creative desktop app: Pixel Studio (pixel art and colors) and Starboard (idea maps).",
+  "main": "main.js",
+  "author": "Pixel Studio",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "pack": "electron-builder --win dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.pixelstudio.app",
+    "productName": "Pixel Studio",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "assets/**/*",
+      "build/icon.png"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "pxstudio",
+        "name": "Pixel Studio project",
+        "description": "Pixel Studio project",
+        "icon": "build/icon.ico"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Pixel Studio"
+    }
+  }
+}

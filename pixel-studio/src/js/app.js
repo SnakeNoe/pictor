@@ -1,0 +1,188 @@
+// App shell: settings, backgrounds, module switch, close prompt, paste and drop.
+(function () {
+  const PS = window.PS;
+  const { $, $$, esc, toast, modal } = PS;
+  const api = window.api;
+
+  let settings = null;
+  let backgrounds = [];
+  const app = (PS.app = { module: 'pixel' });
+
+  // Save the renderer-owned settings shortly after a change.
+  let persistTimer = null;
+  PS.persist = () => {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      api.setSettings({
+        autosave: settings.autosave, background: settings.background, dim: settings.dim,
+        surface: settings.surface, history: settings.history, favorites: settings.favorites,
+      });
+    }, 400);
+  };
+
+  // ---------- backgrounds and surface ----------
+  function applyLook() {
+    const b = backgrounds.find((x) => x.id === settings.background) || backgrounds[0];
+    const body = $('#body');
+    if (b) {
+      body.style.backgroundColor = b.color || '#1c1c24';
+      body.style.backgroundImage = b.url ? `url("${b.url.replace(/"/g, '%22')}")` : 'none';
+      body.classList.toggle('pixelated', !!b.pixelated);
+    }
+    $('#dim').style.background = `rgba(0,0,0,${(settings.dim || 0) / 100})`;
+    $('#app').classList.toggle('surface-dark', settings.surface !== 'light');
+    $('#app').classList.toggle('surface-light', settings.surface === 'light');
+    $$('[data-surface]').forEach((c) => c.classList.toggle('on', c.dataset.surface === (settings.surface || 'dark')));
+    $('#dimRange').value = settings.dim || 0;
+  }
+  function renderBgGrid() {
+    $('#bgGrid').innerHTML = backgrounds.map((b) => `
+      <button class="bg-opt${b.id === settings.background ? ' on' : ''}" data-bg="${b.id}">
+        <span class="thumb" style="background-color:${b.color || '#1c1c24'};${b.url ? `background-image:url('${b.url.replace(/'/g, '%27')}')` : ''}"></span>
+        <span class="lbl">${esc(b.name)}</span>
+        ${b.builtin ? '' : `<span class="rm" data-bgrm="${b.id}" role="button" aria-label="Remove background" title="Remove">×</span>`}
+      </button>`).join('') + '<button class="bg-add" id="bgAdd">+ Add your own…<br><span class="small" style="color:#8d8c9c">PNG, JPG, WEBP, SVG</span></button>';
+  }
+  function bindBackgrounds() {
+    $('#bgGrid').addEventListener('click', async (e) => {
+      const rm = e.target.closest('[data-bgrm]');
+      if (rm) {
+        e.stopPropagation();
+        const r = await api.removeBackground(rm.dataset.bgrm);
+        backgrounds = r.list; settings.background = r.background;
+        applyLook(); renderBgGrid();
+        return;
+      }
+      if (e.target.closest('#bgAdd')) {
+        const r = await api.addBackground();
+        if (r) { backgrounds = r.list; settings.background = r.id; applyLook(); renderBgGrid(); }
+        return;
+      }
+      const b = e.target.closest('[data-bg]');
+      if (b) { settings.background = b.dataset.bg; PS.persist(); applyLook(); renderBgGrid(); }
+    });
+    $('#dimRange').addEventListener('input', (e) => { settings.dim = +e.target.value; applyLook(); PS.persist(); });
+    $$('[data-surface]').forEach((c) => c.addEventListener('click', () => { settings.surface = c.dataset.surface; applyLook(); PS.persist(); }));
+  }
+
+  // ---------- module switch ----------
+  function setModule(m) {
+    app.module = m;
+    const pix = m === 'pixel';
+    $('#pixelStudio').classList.toggle('hidden', !pix);
+    $('#starboard').classList.toggle('hidden', pix);
+    $('#psMenu').classList.toggle('hidden', !pix);
+    $('#sbMenu').classList.toggle('hidden', pix);
+    $('#logoPixel').classList.toggle('hidden', !pix);
+    $('#logoStar').classList.toggle('hidden', pix);
+    $('#appName').textContent = pix ? 'Pixel Studio' : 'Starboard';
+    $('#switchLabel').textContent = pix ? 'Switch to Ideas' : 'Switch to Pixel Studio';
+    $('#switchBtn').classList.toggle('reverse', !pix);
+    document.title = pix ? 'Pixel Studio' : 'Starboard';
+    PS.closePopovers(null);
+    if (pix) PS.pixel.renderTitle(); else $('#projTitle').textContent = '';
+  }
+
+  // ---------- settings ----------
+  function openSettings() {
+    modal({
+      title: 'Settings',
+      html: `<label class="check-row"><input type="checkbox" id="setAutosave" ${settings.autosave ? 'checked' : ''}>
+        <span><b>Autosave</b><br><span class="small muted">Starts working after you save a project manually for the first time. Applies to Pixel Studio and Starboard.</span></span></label>
+        <div class="small muted" style="margin-top:12px">Before closing the app or a project with unsaved changes, the app always asks whether to save. App settings are stored in the app's data folder.</div>`,
+      buttons: [{ label: 'Done', value: true, primary: true }],
+      onOpen: (el) => el.querySelector('#setAutosave').addEventListener('change', (e) => { settings.autosave = e.target.checked; PS.persist(); }),
+    });
+  }
+
+  // ---------- closing with unsaved work ----------
+  let closing = false;
+  async function onCloseRequest() {
+    if (closing) return;
+    closing = true;
+    try {
+      const dirty = PS.pixel.dirtyProjects();
+      if (!dirty.length) { api.confirmClose(); return; }
+      const v = await modal({
+        title: dirty.length === 1 ? `Save changes to “${dirty[0].name}”?` : `Save changes to ${dirty.length} projects?`,
+        html: '<div class="small">Your changes will be lost if you don\'t save them.</div>',
+        buttons: [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'no' }, { label: 'Save…', value: 'save', primary: true }],
+      });
+      if (!v) return;
+      if (v === 'save') {
+        for (const p of dirty) {
+          if (!(await PS.pixel.saveProject(p))) return;
+        }
+      }
+      api.confirmClose();
+    } finally {
+      closing = false;
+    }
+  }
+
+  // ---------- paste and drop ----------
+  const readAsDataURL = (file) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(file);
+  });
+  function bindPasteDrop() {
+    document.addEventListener('paste', async (e) => {
+      if (app.module !== 'pixel') return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      const item = Array.from(e.clipboardData ? e.clipboardData.items : []).find((i) => i.type.startsWith('image/'));
+      if (!item) return;
+      e.preventDefault();
+      const file = item.getAsFile();
+      if (file) await PS.pixel.newFromDataURL(await readAsDataURL(file), 'Pasted image');
+    });
+    const body = $('#body');
+    body.addEventListener('dragover', (e) => { e.preventDefault(); body.classList.add('drop-hint'); });
+    body.addEventListener('dragleave', (e) => { if (e.target === body) body.classList.remove('drop-hint'); });
+    body.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      body.classList.remove('drop-hint');
+      const file = e.dataTransfer && e.dataTransfer.files[0];
+      if (!file) return;
+      if (/\.pxstudio$/i.test(file.name)) {
+        const fp = api.pathForFile(file);
+        if (fp) { setModule('pixel'); await PS.pixel.openProject(fp); }
+        return;
+      }
+      if (!file.type.startsWith('image/')) { toast('Drop an image (PNG, JPG, WEBP, BMP, GIF) or a .pxstudio project'); return; }
+      setModule('pixel');
+      await PS.pixel.newFromDataURL(await readAsDataURL(file), file.name.replace(/\.[^.]+$/, ''));
+    });
+  }
+
+  // ---------- start ----------
+  async function start() {
+    settings = await api.getSettings();
+    settings.history = settings.history || [];
+    settings.favorites = settings.favorites || [];
+    backgrounds = await api.listBackgrounds();
+    applyLook();
+    renderBgGrid();
+    bindBackgrounds();
+    $('#bgPop').addEventListener('popopen', renderBgGrid);
+    PS.pixel.init(settings);
+    $('#switchBtn').addEventListener('click', () => setModule(app.module === 'pixel' ? 'star' : 'pixel'));
+    $('#settingsBtn').addEventListener('click', openSettings);
+    api.onCloseRequest(onCloseRequest);
+    bindPasteDrop();
+    document.addEventListener('keydown', (e) => {
+      if ($('#modalRoot').children.length) return;
+      if (app.module === 'pixel') PS.pixel.onKey(e);
+    });
+    document.addEventListener('keyup', (e) => PS.pixel.onKeyUp(e));
+    api.onOpenPath((p) => { setModule('pixel'); PS.pixel.openProject(p); });
+    const pending = await api.pendingOpen();
+    if (pending) PS.pixel.openProject(pending);
+  }
+  start().catch((err) => {
+    console.error(err);
+    toast('Startup error: ' + err.message, 10000);
+  });
+})();

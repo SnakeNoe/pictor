@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+<defs>
+<g id="cat"><path d="M0 60 Q0 20 30 14 L22 -8 L42 8 Q50 6 58 8 L78 -8 L70 14 Q100 20 100 60 Q100 96 50 96 Q0 96 0 60Z"/><path d="M96 80 Q140 70 130 30" fill="none" stroke-width="10" stroke-linecap="round"/></g>
+<g id="yarn"><circle r="22"/><path d="M-18 -8 Q0 6 18 -10 M-20 6 Q0 18 20 2" fill="none" stroke="#fdf3e4" stroke-width="3"/></g>
+<pattern id="p" width="400" height="320" patternUnits="userSpaceOnUse">
+<rect width="400" height="320" fill="#f7e6cf"/>
+<use href="#cat" x="40" y="40" fill="#e3936a" stroke="#e3936a"/>
+<use href="#cat" x="240" y="190" fill="#5f6f8f" stroke="#5f6f8f"/>
+<use href="#yarn" x="300" y="70" fill="#d46a7e"/>
+<use href="#yarn" x="110" y="250" fill="#79a88f"/>
+<g fill="#e9c89f"><circle cx="200" cy="40" r="6"/><circle cx="30" cy="190" r="5"/><circle cx="370" cy="280" r="6"/></g>
+</pattern>
+</defs>
+<rect width="1600" height="1000" fill="url(#p)"/>
+</svg>

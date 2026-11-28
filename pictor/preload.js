@@ -20,6 +20,13 @@ contextBridge.exposeInMainWorld('api', {
     try { return webUtils.getPathForFile(file); } catch { return ''; }
   },
 
+  mediaSession: () => ipcRenderer.invoke('media:session'),
+  pickMedia: (opts) => ipcRenderer.invoke('media:pick', opts),
+  addMediaPath: (opts) => ipcRenderer.invoke('media:addPath', opts),
+  addMediaData: (opts) => ipcRenderer.invoke('media:addData', opts),
+  mediaDataURL: (opts) => ipcRenderer.invoke('media:dataURL', opts),
+  openExternal: (url) => ipcRenderer.invoke('shell:open', url),
+
   listBackgrounds: () => ipcRenderer.invoke('bg:list'),
   addBackground: () => ipcRenderer.invoke('bg:add'),
   removeBackground: (id) => ipcRenderer.invoke('bg:remove', id),

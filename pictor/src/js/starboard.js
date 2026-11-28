@@ -33,7 +33,7 @@
   // ---------- data model ----------
   function makeBoard(name) {
     return {
-      id: uid++, name, filePath: null, dirty: true, undo: [], redo: [], sel: 'r', cam: null, saveTimer: null,
+      id: uid++, name, filePath: null, dirty: true, undo: [], redo: [], sel: 'r', cam: null, saveTimer: null, media: null,
       data: {
         app: 'Starboard', version: 1, theme: 'galaxy', nid: 1, strings: [], trash: [],
         ideas: [{ id: 'r', title: name, text: '', tag: 'none', status: 'idea', parents: [], x: 0, y: 0, collapsed: false }],
@@ -42,7 +42,7 @@
   }
   function newIdea(b, o) {
     const id = 'i' + b.data.nid++;
-    const idea = Object.assign({ id, title: 'New idea', text: '', tag: 'none', status: 'idea', parents: [], x: null, y: null, collapsed: false }, o);
+    const idea = Object.assign({ id, title: 'New idea', text: '', tag: 'none', status: 'idea', parents: [], x: null, y: null, collapsed: false, blocks: [] }, o);
     b.data.ideas.push(idea);
     return idea;
   }
@@ -350,7 +350,7 @@
     sec.classList.toggle('no-insp', !b || li < 2);
     $('#sbEmpty').classList.toggle('hidden', !!b || st.level === 'universe');
     ['universe', 'galaxy', 'solar', 'planet'].forEach((l) => $('#sb' + l[0].toUpperCase() + l.slice(1)).classList.toggle('hidden', st.level !== l || (!b && l !== 'universe')));
-    $('#sbTop').classList.toggle('hidden', !b || li < 2);
+    $('#sbTop').classList.toggle('hidden', !b || li < 2 || !b.sel);
     $('#sbMini').classList.toggle('hidden', !b || st.level !== 'solar');
     renderTitle(); renderBoards(); renderMenu(); renderZoom();
     if (st.level === 'universe') renderUniverse();
@@ -368,7 +368,7 @@
   }
   function renderCrumbs() {
     const b = board(); const m = byId(b);
-    const path = pathOf(b.sel, m);
+    const path = b.sel ? pathOf(b.sel, m) : [];
     $('#sbCrumbs').innerHTML = path.map((id, i) => `<button data-go="${id}" class="${id === b.sel ? 'on' : ''}">${esc(m[id].title || 'Untitled idea')}</button>${i < path.length - 1 ? '<span>›</span>' : ''}`).join('');
     $('#sbPlay').textContent = playTimer ? '■ Stop' : '▶ Play path';
   }
@@ -387,8 +387,11 @@
       const h = hash(i.id);
       const kc = (kids[i.id] || []).length;
       const rot = th === 'cork' ? ((h % 5) - 2) * 0.9 : th === 'sketch' ? ((h % 5) - 2) * 0.8 : 0;
-      const meta = STATUS[i.status] + (kc ? ` · ${kc} ${kc > 1 ? 'children' : 'child'}` : '') + (i.parents.length > 1 ? ' · 2 parents' : '') + (i.collapsed ? ' · folded' : '');
-      html += `<div class="sb-card f${h % 4} ring${h % 4}${i.id === b.sel ? ' sel' : ''}${onPath(i.id) ? ' onpath' : ''}${isLoose(i) ? ' loose' : ''}" data-id="${i.id}" style="left:${i.x - CW / 2}px;top:${i.y - CH / 2}px;--rot:${rot}deg;animation-delay:-${(h % 60) / 10}s">`
+      const nb = (i.blocks || []).length;
+      const meta = STATUS[i.status] + (kc ? ` · ${kc} ${kc > 1 ? 'children' : 'child'}` : '') + (nb ? ` · ${nb} item${nb > 1 ? 's' : ''}` : '') + (i.parents.length > 1 ? ' · 2 parents' : '') + (i.collapsed ? ' · folded' : '');
+      const img = (i.blocks || []).find((x) => x.k === 'image');
+      html += `<div class="sb-card f${h % 4} ring${h % 4}${i.id === b.sel ? ' sel' : ''}${onPath(i.id) ? ' onpath' : ''}${isLoose(i) ? ' loose' : ''}${img ? ' has-thumb' : ''}" data-id="${i.id}" style="left:${i.x - CW / 2}px;top:${i.y - CH / 2}px;--rot:${rot}deg;animation-delay:-${(h % 60) / 10}s">`
+        + (img ? `<img class="sb-thumb" src="${mediaURL(b, img.file)}" alt="">` : '')
         + (th === 'cork' ? `<span class="sb-pin">${pinSVG(PIN[i.tag])}</span>` : '')
         + `<div class="sb-t"><span class="sb-dot" style="background:${TAGS[i.tag][1]}"></span><span class="sb-ttl">${esc(i.title || 'Untitled idea')}</span></div>`
         + `<div class="sb-m">${esc(meta)}</div>`
@@ -599,18 +602,22 @@
 
   // ---------- planet ----------
   function renderPlanet() {
-    const b = board(); const m = byId(b); const i = m[b.sel] || m.r; const kids = kidsOf(b);
+    const b = board(); const m = byId(b);
+    if (!m[b.sel]) b.sel = 'r';
+    const i = m[b.sel]; const kids = kidsOf(b);
     const path = pathOf(i.id, m).map((id) => esc(m[id].title || 'Untitled idea')).join('  ›  ');
     const nav = [
       ...i.parents.filter((p) => m[p]).map((p) => `<button class="pl-go" data-go="${p}">↑ ${esc(m[p].title || 'Untitled idea')}</button>`),
       ...(kids[i.id] || []).map((c) => `<button class="pl-go" data-go="${c}" style="border-color:var(--sb-accent)">↓ ${esc(m[c].title || 'Untitled idea')}</button>`),
     ].join('');
+    const blocks = i.blocks || [];
     $('#sbPlanet').innerHTML = `<article class="sb-planet">
       <div class="pl-path">${path}</div>
       <input class="pl-title" id="plTitle" value="${esc(i.title)}" placeholder="Idea title" aria-label="Idea title">
       <div class="row gap6 wrap"><span class="pl-chip" style="border-color:${TAGS[i.tag][1]}"><span class="dot14" style="background:${TAGS[i.tag][1]}"></span>${TAGS[i.tag][0]}</span><span class="pl-chip">${STATUS[i.status]}</span></div>
       <textarea class="pl-text" id="plText" placeholder="Write about this idea…" aria-label="Idea text">${esc(i.text)}</textarea>
-      <div class="pl-soon">Images, videos, voice notes and checklists inside ideas arrive in the next build.</div>
+      ${blocks.map((blk, n) => blockHTML(b, blk, n, blocks.length)).join('')}
+      ${addBarHTML('pl')}
       <div class="pl-nav"><span style="font-size:12px;opacity:.7;margin-right:4px">Go to</span>${nav || '<span style="font-size:12px;opacity:.6">No connected ideas yet</span>'}<span style="flex:1"></span><button class="pl-go" data-back="1">← Back to the map</button></div>
     </article>`;
     autoGrow($('#plText'));
@@ -619,7 +626,14 @@
 
   // ---------- inspector ----------
   function renderInspector() {
-    const b = board(); const m = byId(b); const i = m[b.sel] || m.r; const kids = kidsOf(b);
+    const b = board(); const m = byId(b); const kids = kidsOf(b);
+    const i = m[b.sel];
+    if (!i) {
+      $('#sbInsp').innerHTML = `<div class="h"><span>Idea</span></div><div class="hint">Nothing selected. Click an idea to edit it.</div>
+        <div class="hint">With nothing selected, pasting (Ctrl+V) or dropping a file creates a new unattached idea.</div>
+        <button class="act" id="sbiNewLoose">+ New unattached idea</button>`;
+      return;
+    }
     const desc = anyDesc(b, i.id);
     const options = b.data.ideas.filter((o) => o.id !== i.id && !desc.has(o.id) && !i.parents.includes(o.id)).map((o) => `<option value="${o.id}">${esc(o.title || 'Untitled idea')}</option>`).join('');
     const strOpts = b.data.ideas.filter((o) => o.id !== i.id).map((o) => `<option value="${o.id}">${esc(o.title || 'Untitled idea')}</option>`).join('');
@@ -631,6 +645,9 @@
       <input class="fld" id="sbiTitle" value="${esc(i.title)}" placeholder="Every idea needs a title">
       <label class="lbl" for="sbiText">Text</label>
       <textarea class="fld" id="sbiText" placeholder="Write about this idea…">${esc(i.text)}</textarea>
+      <div class="lbl">Content</div>
+      ${(i.blocks || []).map((blk, n) => `<div class="row-item"><span class="grow">${esc(blockLabel(blk))}</span><button class="tiny" data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button class="tiny" data-blk-down="${blk.id}" ${n === i.blocks.length - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button class="tiny" data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></div>`).join('') || '<div class="hint">Add images, videos, audio, voice notes, checklists or links. Double-click the idea to see them big.</div>'}
+      ${addBarHTML('insp')}
       <div class="lbl">Status</div>
       <div class="pills">${Object.keys(STATUS).map((k) => `<button class="pill${i.status === k ? ' on' : ''}" data-status="${k}">${STATUS[k]}</button>`).join('')}</div>
       <div class="lbl">Tag</div>
@@ -676,16 +693,47 @@
     setLevel(l, { center: l === 'solar' && levelIdx() < 2 ? board().sel : null });
   }
 
-  function newBoard() {
+  async function newBoard({ template = null } = {}) {
     PS.closePopovers(null);
+    let tpl = template;
+    if (!tpl) {
+      tpl = await modal({
+        title: 'New board',
+        html: '<div class="small" style="line-height:1.5">Choose how to start. You can change the theme later.<br><b>Mind map</b> · ideas around a goal &nbsp; <b>Detective board</b> · corkboard and red string<br><b>Storyboard</b> · scenes in order &nbsp; <b>Moodboard</b> · colors, textures, references</div>',
+        buttons: [{ label: 'Cancel', value: null }, { label: 'Blank', value: 'blank' }, { label: 'Mind map', value: 'mind' }, { label: 'Detective board', value: 'detective' }, { label: 'Storyboard', value: 'story' }, { label: 'Moodboard', value: 'mood', primary: true }],
+      });
+      if (!tpl) return null;
+    }
     const n = st.boards.length + 1;
-    const b = makeBoard(n === 1 ? 'My first board' : `Board ${n}`);
+    const names = { blank: n === 1 ? 'My first board' : `Board ${n}`, mind: 'Mind map', detective: 'The case', story: 'My story', mood: 'Moodboard' };
+    const b = makeBoard(names[tpl] || `Board ${n}`);
+    b.media = await api.mediaSession();
+    applyTemplate(b, tpl);
     st.boards.push(b);
     st.active = st.boards.length - 1;
     st.level = 'solar';
     renderAll();
     centerOn('r', false);
-    focusTitle();
+    if (tpl === 'blank') focusTitle();
+    return b;
+  }
+  function applyTemplate(b, tpl) {
+    const add = (title, parent, o = {}) => newIdea(b, { title, parents: parent ? [parent] : [], ...o });
+    if (tpl === 'mind') {
+      ['Goals', 'Questions', 'Resources', 'Next steps'].forEach((t, k) => add(t, 'r', { tag: ['coral', 'gold', 'blue', 'green'][k] }));
+    } else if (tpl === 'detective') {
+      b.data.theme = 'cork';
+      const ids = ['Suspects', 'Evidence', 'Places', 'Timeline'].map((t) => add(t, 'r').id);
+      add('Suspect 1', ids[0]); add('Clue 1', ids[1]);
+      b.data.strings.push({ id: 's' + b.data.nid++, a: ids[0], b: ids[1], label: 'linked?' });
+    } else if (tpl === 'story') {
+      b.data.theme = 'sketch';
+      let prev = 'r';
+      ['Opening', 'Scene 1', 'Scene 2', 'Scene 3', 'Ending'].forEach((t) => { prev = add(t, prev).id; });
+    } else if (tpl === 'mood') {
+      ['Colors', 'Textures', 'References', 'Words'].forEach((t, k) => add(t, 'r', { tag: ['pink', 'gold', 'blue', 'purple'][k] }));
+    }
+    if (tpl !== 'blank') autoLayout(b, true);
   }
   function addChild(parentId, at) {
     let created = null;
@@ -780,7 +828,9 @@
   let playTimer = null;
   function playPath() {
     if (playTimer) { clearInterval(playTimer); playTimer = null; renderCrumbs(); return; }
-    const b = board(); const path = pathOf(b.sel, byId(b));
+    const b = board();
+    if (!b.sel) { toast('Select an idea first'); return; }
+    const path = pathOf(b.sel, byId(b));
     if (st.level !== 'solar') setLevel('solar');
     let i = 0;
     const step = () => {
@@ -796,12 +846,19 @@
   // ---------- save / open ----------
   function serialize(b) {
     const d = b.data;
-    return { app: 'Starboard', version: 1, theme: d.theme, nid: d.nid, ideas: d.ideas, strings: d.strings, trash: d.trash, sel: b.sel, view: b.cam };
+    return { app: 'Starboard', version: 2, theme: d.theme, nid: d.nid, ideas: d.ideas, strings: d.strings, trash: d.trash, sel: b.sel, view: b.cam };
+  }
+  function mediaFiles(b) {
+    const out = [];
+    const scan = (ideas) => ideas.forEach((i) => (i.blocks || []).forEach((x) => { if (x.file) out.push(x.file); }));
+    scan(b.data.ideas);
+    b.data.trash.forEach((t) => scan(t.ideas));
+    return out;
   }
   async function saveBoard(b, { silent = false } = {}) {
     if (!b) { toast('There is no board to save yet'); return false; }
     clearTimeout(b.saveTimer);
-    const r = await api.saveProject({ kind: 'star', filePath: b.filePath, defaultName: b.name + '.starboard', json: JSON.stringify(serialize(b)) });
+    const r = await api.saveProject({ kind: 'star', filePath: b.filePath, defaultName: b.name + '.starboard', json: JSON.stringify(serialize(b)), mediaId: b.media && b.media.id, media: mediaFiles(b) });
     if (!r) return false;
     b.filePath = r.filePath; b.name = baseName(r.filePath); b.dirty = false;
     settings.recentBoards = r.recent;
@@ -828,6 +885,7 @@
     if (!d || d.app !== 'Starboard' || !Array.isArray(d.ideas)) { toast('This file is not a Starboard board'); return; }
     const b = makeBoard(baseName(r.filePath));
     b.filePath = r.filePath; b.dirty = false; b.cam = d.view || null; b.sel = d.sel || 'r';
+    b.media = { id: r.mediaId, base: r.mediaBase };
     Object.assign(b.data, { theme: THEMES[d.theme] ? d.theme : 'galaxy', nid: d.nid || 1, ideas: d.ideas, strings: d.strings || [], trash: d.trash || [] });
     if (!b.data.ideas.some((i) => i.id === 'r')) b.data.ideas.unshift({ id: 'r', title: b.name, text: '', tag: 'none', status: 'idea', parents: [], x: 0, y: 0, collapsed: false });
     if (!byId(b)[b.sel]) b.sel = 'r';
@@ -875,13 +933,14 @@
       drag = { kind: 'move', id, ids, sx: e.clientX, sy: e.clientY, moved: false, orig: ids.map((x) => { const i = byId(b)[x]; return [x, i.x, i.y]; }) };
       return;
     }
-    drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: cam().tx, ty: cam().ty };
+    drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: cam().tx, ty: cam().ty, moved: false };
     solar.classList.add('panning');
   });
   solar.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const b = board(); const c = cam();
     if (drag.kind === 'pan') {
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) drag.moved = true;
       c.tx = drag.tx + (e.clientX - drag.sx); c.ty = drag.ty + (e.clientY - drag.sy);
       applyCam(false);
       return;
@@ -924,7 +983,7 @@
     const b = board(); const d = drag; drag = null;
     solar.classList.remove('panning');
     $$('.sb-card.hit').forEach((el) => el.classList.remove('hit'));
-    if (d.kind === 'pan') { drawMini(); return; }
+    if (d.kind === 'pan') { if (!d.moved && b.sel) { b.sel = null; renderAll(); } drawMini(); return; }
     if (d.kind === 'move') {
       const target = d.moved ? cardUnder(e) : null;
       $$('.sb-card.dragging').forEach((el) => el.classList.remove('dragging'));
@@ -1038,14 +1097,13 @@
     }
   }
   function bind() {
-    $('#sbNew').addEventListener('click', newBoard);
-    $('#sbNewSide').addEventListener('click', newBoard);
-    $('#sbEmptyNew').addEventListener('click', newBoard);
+    $('#sbNew').addEventListener('click', () => newBoard());
+    $('#sbNewSide').addEventListener('click', () => newBoard());
+    $('#sbEmptyNew').addEventListener('click', () => newBoard());
     $('#sbImport').addEventListener('click', () => openBoard());
     $('#sbEmptyImport').addEventListener('click', () => openBoard());
     $('#sbSave').addEventListener('click', () => saveBoard(board()));
-    $('#sbAddIdea').addEventListener('click', () => { if (!board()) newBoard(); else addLoose(); });
-    $('#sbTidy').addEventListener('click', () => { if (!board()) return; edit((b) => autoLayout(b, true)); setTimeout(() => centerOn('r'), 30); });
+    $('#sbAddIdea').addEventListener('click', async () => { if (!board()) await newBoard(); else addLoose(); });
     $('#sbThemePop').addEventListener('popopen', renderThemePop);
     $('#sbThemePop').addEventListener('click', (e) => { const t = e.target.closest('[data-theme]'); if (t && board()) { edit((b) => { b.data.theme = t.dataset.theme; }); renderThemePop(); } });
     $('#sbTrashPop').addEventListener('popopen', renderTrashPop);
@@ -1146,29 +1204,389 @@
     if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
     if (ctrl && k === 'n') { e.preventDefault(); newBoard(); return; }
+    if (e.key === ' ' && rec) { e.preventDefault(); rec.mr.stop(); return; }
     const b = board(); if (!b) return;
-    if (e.key === 'Escape') { hideConnect(); if (st.level === 'planet') setLevel('solar', { center: b.sel }); return; }
-    if (e.key === 'Delete') { trashIdea(b.sel); return; }
+    if (e.key === 'Escape') { hideConnect(); if (st.level === 'planet') setLevel('solar', { center: b.sel }); else if (b.sel) { b.sel = null; renderAll(); } return; }
+    if (e.key === 'Delete') { if (b.sel) trashIdea(b.sel); return; }
     if (e.key === 'F2') { e.preventDefault(); focusTitle(); }
   }
-  function onPaste(e) {
+  async function onPaste(e) {
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     const items = Array.from(e.clipboardData ? e.clipboardData.items : []);
-    if (items.some((i) => i.type.startsWith('image/'))) { e.preventDefault(); toast('Images inside ideas arrive in the next build'); return; }
+    const imgItem = items.find((i) => i.type.startsWith('image/'));
     const text = e.clipboardData && e.clipboardData.getData('text/plain');
-    if (!text || !text.trim()) return;
+    if (!imgItem && (!text || !text.trim())) return;
     e.preventDefault();
-    if (!board()) newBoard();
-    const b = board(); const sel = byId(b)[b.sel];
-    if (sel && st.level !== 'universe' && st.level !== 'galaxy' && sel.id !== 'r') {
-      edit((bb) => { const i = byId(bb)[bb.sel]; i.text = (i.text ? i.text + '\n' : '') + text.trim(); });
-      toast(`Pasted into “${sel.title}”`);
+    if (!board()) await newBoard({ template: 'blank' });
+    const b = board(); const sel = b.sel && st.level !== 'universe' && st.level !== 'galaxy' ? b.sel : null;
+    if (imgItem) {
+      const file = imgItem.getAsFile();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const ext = (imgItem.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const info = await api.addMediaData({ id: b.media.id, data: bytes, ext, name: 'Pasted image' });
+      addMediaBlocks(sel, [info]);
+      toast(sel ? 'Image pasted into the idea' : 'New unattached idea with the image');
+      return;
+    }
+    if (sel) {
+      edit((bb) => { const i = byId(bb)[sel]; i.text = (i.text ? i.text + '\n' : '') + text.trim(); });
+      toast(`Pasted into “${byId(b)[sel].title}”`);
     } else {
       const lines = text.trim().split(/\r?\n/);
       addLoose(lines[0].slice(0, 80), lines.slice(1).join('\n'));
       toast('New unattached idea from the clipboard');
     }
+  }
+
+  // ================= content blocks =================
+  const mediaURL = (b, file) => (b.media ? b.media.base : '') + encodeURIComponent(file);
+  function blockLabel(blk) {
+    if (blk.k === 'image') return 'Image · ' + (blk.name || 'image');
+    if (blk.k === 'video') return 'Video · ' + (blk.name || 'video');
+    if (blk.k === 'audio') return (blk.voice ? 'Voice note · ' : 'Audio · ') + (blk.name || 'audio');
+    if (blk.k === 'list') { const d = blk.items.filter((x) => x.done).length; return `Checklist · ${d}/${blk.items.length}`; }
+    if (blk.k === 'link') return 'Link · ' + (blk.label || blk.url);
+    return blk.k;
+  }
+  function addBarHTML(where) {
+    const recording = rec ? ' on' : '';
+    return `<div class="sb-addbar" data-where="${where}"><span class="sb-addlbl">Add</span>
+      <button data-add="image">Image</button><button data-add="video">Video</button><button data-add="audio">Audio file</button>
+      <button data-add="record" class="${recording}">${rec ? '■ Stop recording' : '● Voice note'}</button><button data-add="list">Checklist</button><button data-add="link">Link</button></div>`;
+  }
+  function blockHTML(b, blk, n, total) {
+    const tools = `<span class="pl-btools"><button data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button data-blk-down="${blk.id}" ${n === total - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></span>`;
+    const src = blk.file ? mediaURL(b, blk.file) : '';
+    let body = '';
+    if (blk.k === 'image') body = `<img src="${src}" alt="${esc(blk.name || '')}" class="pl-img"><div class="pl-cap">${esc(blk.name || '')}<span class="grow"></span><button class="pl-go" data-blk-pixel="${blk.id}">Open in Pixel Studio</button></div>`;
+    else if (blk.k === 'video') body = `<video src="${src}" controls preload="metadata" class="pl-video"></video><div class="pl-cap">${esc(blk.name || '')}</div>`;
+    else if (blk.k === 'audio') body = `<div class="pl-audio"><span class="pl-audio-ico" aria-hidden="true">${blk.voice ? '●' : '♪'}</span><audio src="${src}" controls preload="metadata"></audio><span class="pl-cap">${esc(blk.name || '')}</span></div>`;
+    else if (blk.k === 'list') {
+      body = `<div class="pl-list">${blk.items.map((it, k) => `<div class="pl-li"><input type="checkbox" ${it.done ? 'checked' : ''} data-li-toggle="${blk.id}:${k}" aria-label="Done"><input class="pl-li-text${it.done ? ' done' : ''}" value="${esc(it.t)}" placeholder="Item" data-li-edit="${blk.id}:${k}"><button class="tiny-x" data-li-rm="${blk.id}:${k}" aria-label="Remove item">×</button></div>`).join('')}
+        <button class="pl-go" data-li-add="${blk.id}">+ Item</button></div>`;
+    } else if (blk.k === 'link') body = `<div class="pl-link"><button class="pl-linkbtn" data-open="${esc(blk.url)}">${esc(blk.label || blk.url)}</button><span class="pl-cap">${esc(blk.url)}</span></div>`;
+    return `<section class="pl-block" data-block="${blk.id}"><div class="pl-bhead"><span>${esc(blockLabel(blk).split(' · ')[0])}</span>${tools}</div>${body}</section>`;
+  }
+  function blockOwner(b, blkId) { return b.data.ideas.find((i) => (i.blocks || []).some((x) => x.id === blkId)); }
+  function addMediaBlocks(ideaId, infos, { voice = false } = {}) {
+    const ok = infos.filter((x) => x && !x.error);
+    infos.filter((x) => x && x.error).forEach((x) => toast(x.error));
+    if (!ok.length) return null;
+    let target = null;
+    edit((b) => {
+      let i = ideaId ? byId(b)[ideaId] : null;
+      if (!i) {
+        const c = cam(); const { w, h } = mainSize();
+        i = newIdea(b, { title: ok[0].name || 'New idea' });
+        i.x = Math.round((w / 2 - c.tx) / c.s + (Math.random() - 0.5) * 120);
+        i.y = Math.round((h / 2 - c.ty) / c.s + (Math.random() - 0.5) * 80);
+      }
+      i.blocks = i.blocks || [];
+      ok.forEach((x) => i.blocks.push({ id: 'b' + b.data.nid++, k: voice ? 'audio' : x.kind, file: x.file, name: x.name, voice }));
+      b.sel = i.id;
+      target = i.id;
+    });
+    return target;
+  }
+  async function addFromPicker(kind) {
+    const b = board(); if (!b) return;
+    const res = await api.pickMedia({ id: b.media.id, kind });
+    if (res.length) addMediaBlocks(b.sel, res);
+  }
+  function blockEdit(blkId, fn, opts) {
+    edit((b) => { const i = blockOwner(b, blkId); if (!i) return; const blk = i.blocks.find((x) => x.id === blkId); fn(blk, i); }, opts);
+  }
+  function moveBlock(blkId, dir) {
+    edit((b) => { const i = blockOwner(b, blkId); const k = i.blocks.findIndex((x) => x.id === blkId); const j = k + dir; if (j < 0 || j >= i.blocks.length) return; [i.blocks[k], i.blocks[j]] = [i.blocks[j], i.blocks[k]]; });
+  }
+  function removeBlock(blkId) {
+    edit((b) => { const i = blockOwner(b, blkId); i.blocks = i.blocks.filter((x) => x.id !== blkId); });
+  }
+  function addChecklist() {
+    const b = board(); let id = null;
+    if (!b.sel) { addLoose('Checklist'); }
+    edit((bb) => { const i = byId(bb)[bb.sel]; i.blocks = i.blocks || []; id = 'b' + bb.data.nid++; i.blocks.push({ id, k: 'list', items: [{ t: '', done: false }] }); });
+    const el = $(`[data-li-edit="${id}:0"]`); if (el) el.focus();
+  }
+  async function addLink() {
+    const b = board(); if (!b) return;
+    const v = await modal({
+      title: 'Add a link',
+      html: '<label class="small">Web address<input id="lkUrl" class="sb-menu-input" style="width:100%;margin-top:4px" placeholder="https://…"></label><label class="small" style="display:block;margin-top:10px">Name (optional)<input id="lkLabel" class="sb-menu-input" style="width:100%;margin-top:4px"></label>',
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Add link', value: 'ok', primary: true }],
+      onOpen: (el) => { const u = el.querySelector('#lkUrl'); u.focus(); el.addEventListener('input', () => { el.dataset.url = u.value; el.dataset.label = el.querySelector('#lkLabel').value; }); linkModal = el; },
+    });
+    if (v !== 'ok' || !linkModal) return;
+    let url = (linkModal.dataset.url || '').trim();
+    const label = (linkModal.dataset.label || '').trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!b.sel) addLoose(label || url);
+    edit((bb) => { const i = byId(bb)[bb.sel]; i.blocks = i.blocks || []; i.blocks.push({ id: 'b' + bb.data.nid++, k: 'link', url, label }); });
+  }
+  let linkModal = null;
+
+  // ---------- voice notes ----------
+  let rec = null;
+  async function toggleRecording() {
+    if (rec) { rec.mr.stop(); return; }
+    const b = board(); if (!b) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+      const mr = new MediaRecorder(stream, { mimeType: type });
+      const chunks = [];
+      const ideaId = b.sel;
+      mr.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const cancelled = rec && rec.cancel;
+        clearInterval(rec && rec.timer);
+        rec = null;
+        renderRecBar();
+        if (cancelled || !chunks.length) { renderAll(); return; }
+        const bytes = new Uint8Array(await new Blob(chunks, { type: 'audio/webm' }).arrayBuffer());
+        const d = new Date();
+        const info = await api.addMediaData({ id: b.media.id, data: bytes, ext: 'webm', name: `Voice note ${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` });
+        addMediaBlocks(ideaId, [info], { voice: true });
+        toast('Voice note saved in the idea');
+      };
+      mr.start();
+      rec = { mr, start: Date.now(), timer: setInterval(renderRecBar, 500), cancel: false };
+      renderRecBar();
+      renderAll();
+    } catch (err) {
+      toast('Could not use the microphone: ' + (err && err.message ? err.message : err));
+    }
+  }
+  function renderRecBar() {
+    const bar = $('#sbRec');
+    if (!rec) { bar.classList.add('hidden'); return; }
+    const s = Math.floor((Date.now() - rec.start) / 1000);
+    $('#sbRecTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    bar.classList.remove('hidden');
+  }
+
+  // ---------- drop files ----------
+  async function onDropFiles(paths) {
+    if (!board()) await newBoard({ template: 'blank' });
+    const b = board();
+    const infos = [];
+    for (const fp of paths) infos.push(await api.addMediaPath({ id: b.media.id, filePath: fp }));
+    addMediaBlocks(b.sel && st.level !== 'galaxy' && st.level !== 'universe' ? b.sel : null, infos);
+  }
+
+  // ---------- exchange with Pixel Studio ----------
+  function dataURLToBytes(url) {
+    const bin = atob(url.split(',')[1]);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function receiveImage(dataURL, name) {
+    if (!board()) await newBoard({ template: 'blank' });
+    const b = board();
+    const info = await api.addMediaData({ id: b.media.id, data: dataURLToBytes(dataURL), ext: 'png', name: name || 'Pixel art' });
+    const sel = b.sel && st.level !== 'galaxy' && st.level !== 'universe' ? b.sel : null;
+    addMediaBlocks(sel, [info]);
+    if (st.level !== 'solar' && st.level !== 'planet') setLevel('solar');
+    toast(sel ? 'Pixel art added to the selected idea' : 'Pixel art added as a new unattached idea');
+  }
+  async function toPixel(blkId) {
+    const b = board(); const i = blockOwner(b, blkId); const blk = i && i.blocks.find((x) => x.id === blkId);
+    if (!blk) return;
+    const url = await api.mediaDataURL({ id: b.media.id, file: blk.file });
+    if (!url) { toast('The image file is missing'); return; }
+    PS.app.setModule('pixel');
+    PS.pixel.newFromDataURL(url, blk.name || i.title);
+  }
+
+  // ---------- layouts ----------
+  function layoutTree(b, mode) {
+    const m = byId(b), kids = kidsOf(b);
+    const r0 = [m.r.x || 0, m.r.y || 0];
+    const order = []; const depth = {};
+    const walk = (id, d) => { depth[id] = d; const ch = kids[id] || []; if (!ch.length) order.push(id); ch.forEach((c) => walk(c, d + 1)); };
+    walk('r', 0);
+    const leafPos = {}; order.forEach((id, k) => { leafPos[id] = k; });
+    const pos = {};
+    const place = (id) => {
+      const ch = kids[id] || [];
+      ch.forEach(place);
+      const t = ch.length ? (pos[ch[0]].t + pos[ch[ch.length - 1]].t) / 2 : leafPos[id];
+      pos[id] = { t, d: depth[id] };
+    };
+    place('r');
+    const n = Math.max(1, order.length);
+    const rt = pos.r.t;
+    Object.keys(pos).forEach((id) => {
+      const { t, d } = pos[id]; const i = m[id];
+      if (mode === 'down') { i.x = Math.round(r0[0] + (t - rt) * 205); i.y = Math.round(r0[1] + d * 150); }
+      else if (mode === 'right') { i.x = Math.round(r0[0] + d * 250); i.y = Math.round(r0[1] + (t - rt) * 92); }
+      else { const a = (t / n) * Math.PI * 2 - Math.PI / 2; const rad = d * 230; i.x = Math.round(r0[0] + Math.cos(a) * rad * 1.2); i.y = Math.round(r0[1] + Math.sin(a) * rad); }
+    });
+    let maxY = Math.max(...b.data.ideas.filter((i) => pos[i.id]).map((i) => i.y));
+    let k = 0;
+    b.data.ideas.forEach((i) => { if (!pos[i.id]) { i.x = r0[0] - 300 + (k % 4) * 200; i.y = maxY + 180 + Math.floor(k / 4) * 90; k++; } });
+    if (mode === 'radial') {
+      const ctr = {}; b.data.ideas.forEach((i) => { ctr[i.id] = [i.x, i.y]; });
+      relax(ctr, new Set(b.data.ideas.filter((i) => i.id !== 'r').map((i) => i.id)));
+      b.data.ideas.forEach((i) => { i.x = Math.round(ctr[i.id][0]); i.y = Math.round(ctr[i.id][1]); });
+    }
+  }
+  function tidy(mode) {
+    PS.closePopovers(null);
+    if (!board()) return;
+    edit((b) => { if (mode === 'organic') autoLayout(b, true); else layoutTree(b, mode); });
+    setTimeout(() => centerOn('r'), 30);
+  }
+
+  // ---------- export ----------
+  const THEME_EXPORT = {
+    galaxy: { bg: '#04050B', card: '#121528', cardStroke: '#3A4170', text: '#E8EAF6', muted: '#9AA0C0', line: '#8C98D0', red: '#E05A5A', font: 'Segoe UI, Inter, sans-serif' },
+    cork: { bg: '#B98A5A', card: '#FFFDF5', cardStroke: '#D9CFBF', text: '#2A211A', muted: '#6B5A48', line: '#5A3B22', red: '#C81E1E', font: 'Segoe UI, Inter, sans-serif' },
+    sketch: { bg: '#F5F0E4', card: '#FFFDF6', cardStroke: '#2B2B2B', text: '#222222', muted: '#555555', line: '#2B2B2B', red: '#B3261E', font: 'Ink Free, Segoe Print, Comic Sans MS, cursive' },
+  };
+  function mapSVG(b) {
+    ensureLayout(b);
+    const T = THEME_EXPORT[b.data.theme] || THEME_EXPORT.galaxy;
+    const m = byId(b);
+    const xs = b.data.ideas.map((i) => i.x), ys = b.data.ideas.map((i) => i.y);
+    const x0 = Math.min(...xs) - CW / 2 - 60, y0 = Math.min(...ys) - CH / 2 - 60;
+    const W = Math.max(...xs) + CW / 2 + 60 - x0, H = Math.max(...ys) + CH / 2 + 60 - y0;
+    const X = (v) => f1(v - x0), Y = (v) => f1(v - y0);
+    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(W)}" height="${Math.round(H)}" viewBox="0 0 ${Math.round(W)} ${Math.round(H)}" font-family="${T.font}">`;
+    out += `<defs><marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="${T.line}" stroke-width="1.6"/></marker></defs>`;
+    out += `<rect width="100%" height="100%" fill="${T.bg}"/>`;
+    b.data.ideas.forEach((i) => i.parents.forEach((p, k) => {
+      if (!m[p]) return;
+      const A = edgePoint([m[p].x, m[p].y], [i.x, i.y], 8), B = edgePoint([i.x, i.y], [m[p].x, m[p].y], 12);
+      out += `<path d="M${X(A[0])} ${Y(A[1])} L${X(B[0])} ${Y(B[1])}" stroke="${T.line}" stroke-width="1.5" fill="none" marker-end="url(#a)"${k ? ' stroke-dasharray="6 5"' : ''}/>`;
+    }));
+    b.data.strings.forEach((s) => {
+      const A = m[s.a], B = m[s.b]; if (!A || !B) return;
+      const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2 + 36;
+      out += `<path d="M${X(A.x)} ${Y(A.y)} Q${X(mx)} ${Y(my)} ${X(B.x)} ${Y(B.y)}" stroke="${T.red}" stroke-width="2" fill="none"/>`;
+      if (s.label) out += `<text x="${X(mx)}" y="${Y((A.y + B.y) / 2 + 22)}" fill="${T.red}" font-size="12" text-anchor="middle">${esc(s.label)}</text>`;
+    });
+    b.data.ideas.forEach((i) => {
+      const t = (i.title || 'Untitled idea'); const short = t.length > 24 ? t.slice(0, 23) + '…' : t;
+      out += `<rect x="${X(i.x - CW / 2)}" y="${Y(i.y - CH / 2)}" width="${CW}" height="${CH}" rx="10" fill="${T.card}" stroke="${T.cardStroke}" stroke-width="1.5"/>`;
+      out += `<circle cx="${X(i.x - CW / 2 + 16)}" cy="${Y(i.y - 6)}" r="4" fill="${TAGS[i.tag][1]}"/>`;
+      out += `<text x="${X(i.x - CW / 2 + 26)}" y="${Y(i.y - 2)}" fill="${T.text}" font-size="13" font-weight="600">${esc(short)}</text>`;
+      out += `<text x="${X(i.x - CW / 2 + 14)}" y="${Y(i.y + 16)}" fill="${T.muted}" font-size="11">${esc(STATUS[i.status])}</text>`;
+    });
+    return { svg: out + '</svg>', W: Math.round(W), H: Math.round(H) };
+  }
+  function markdown(b) {
+    const m = byId(b), kids = kidsOf(b);
+    const lines = [`# ${b.name}`, ''];
+    const fmt = (i, d) => {
+      const pad = '  '.repeat(d);
+      const extra = i.parents.slice(1).map((p) => m[p] ? m[p].title : '').filter(Boolean);
+      lines.push(`${pad}- **${i.title || 'Untitled idea'}** _(${STATUS[i.status]}${i.tag !== 'none' ? ', ' + TAGS[i.tag][0] : ''})_${extra.length ? ` · also under: ${extra.join(', ')}` : ''}`);
+      (i.text || '').split(/\r?\n/).filter((l) => l.trim()).forEach((l) => lines.push(`${pad}  ${l}`));
+      (i.blocks || []).forEach((x) => {
+        if (x.k === 'list') x.items.forEach((it) => lines.push(`${pad}  - [${it.done ? 'x' : ' '}] ${it.t}`));
+        else if (x.k === 'link') lines.push(`${pad}  [${x.label || x.url}](${x.url})`);
+        else lines.push(`${pad}  ${blockLabel(x)} (media/${x.file})`);
+      });
+      (kids[i.id] || []).forEach((c) => fmt(m[c], d + 1));
+    };
+    fmt(m.r, 0);
+    const loose = b.data.ideas.filter(isLoose);
+    if (loose.length) { lines.push('', '## Unattached ideas', ''); loose.forEach((i) => fmt(i, 0)); }
+    if (b.data.strings.length) { lines.push('', '## Red strings', ''); b.data.strings.forEach((s) => { if (m[s.a] && m[s.b]) lines.push(`- ${m[s.a].title} → ${m[s.b].title}${s.label ? ` (${s.label})` : ''}`); }); }
+    return lines.join('\n') + '\n';
+  }
+  function svgToCanvas(svg, W, H, scale) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = Math.round(W * scale); c.height = Math.round(H * scale);
+        const x = c.getContext('2d'); x.scale(scale, scale); x.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url); resolve(c);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not draw the map')); };
+      img.src = url;
+    });
+  }
+  async function exportMap(kind) {
+    PS.closePopovers(null);
+    const b = board(); if (!b) { toast('Open a board first'); return; }
+    const name = b.name.replace(/[\\/:*?"<>|]/g, '_');
+    let r = null;
+    if (kind === 'md') {
+      r = await api.saveBytes({ defaultName: `${name}.md`, filters: [{ name: 'Markdown', extensions: ['md'] }], data: new TextEncoder().encode(markdown(b)) });
+    } else {
+      const { svg, W, H } = mapSVG(b);
+      if (kind === 'svg') r = await api.saveBytes({ defaultName: `${name}.svg`, filters: [{ name: 'SVG', extensions: ['svg'] }], data: new TextEncoder().encode(svg) });
+      else {
+        const scale = Math.min(2, 8000 / Math.max(W, H));
+        const c = await svgToCanvas(svg, W, H, scale);
+        if (kind === 'png') {
+          const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+          r = await api.saveBytes({ defaultName: `${name}.png`, filters: [{ name: 'PNG', extensions: ['png'] }], data: new Uint8Array(await blob.arrayBuffer()) });
+        } else {
+          const id = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+          r = await api.savePDF({ defaultName: `${name}.pdf`, w: c.width, h: c.height, rgba: id.data });
+        }
+      }
+    }
+    if (r) toast('Exported ' + r.split(/[\\/]/).pop());
+  }
+
+  function bindExtras() {
+    $('#sbLoadImg').addEventListener('click', () => addFromPicker('image'));
+    $('#sbLoadVid').addEventListener('click', () => addFromPicker('video'));
+    $('#sbRecord').addEventListener('click', toggleRecording);
+    $('#sbRecStop').addEventListener('click', () => { if (rec) rec.mr.stop(); });
+    $('#sbRecCancel').addEventListener('click', () => { if (rec) { rec.cancel = true; rec.mr.stop(); } });
+    $('#sbExportPop').addEventListener('click', (e) => { const x = e.target.closest('[data-export]'); if (x) exportMap(x.dataset.export); });
+    $('#sbTidyPop').addEventListener('click', (e) => { const x = e.target.closest('[data-layout]'); if (x) tidy(x.dataset.layout); });
+    const onBlocks = (e) => {
+      const t = e.target;
+      const add = t.closest('[data-add]');
+      if (add) {
+        const k = add.dataset.add;
+        if (k === 'image' || k === 'video' || k === 'audio') addFromPicker(k);
+        else if (k === 'record') toggleRecording();
+        else if (k === 'list') addChecklist();
+        else if (k === 'link') addLink();
+        return true;
+      }
+      const up = t.closest('[data-blk-up]'); if (up) { moveBlock(up.dataset.blkUp, -1); return true; }
+      const dn = t.closest('[data-blk-down]'); if (dn) { moveBlock(dn.dataset.blkDown, 1); return true; }
+      const rm = t.closest('[data-blk-rm]'); if (rm) { removeBlock(rm.dataset.blkRm); return true; }
+      const px = t.closest('[data-blk-pixel]'); if (px) { toPixel(px.dataset.blkPixel); return true; }
+      const op = t.closest('[data-open]'); if (op) { api.openExternal(op.dataset.open); return true; }
+      const la = t.closest('[data-li-add]'); if (la) { const id = la.dataset.liAdd; let k = 0; blockEdit(id, (blk) => { blk.items.push({ t: '', done: false }); k = blk.items.length - 1; }); const el = $(`[data-li-edit="${id}:${k}"]`); if (el) el.focus(); return true; }
+      const lr = t.closest('[data-li-rm]'); if (lr) { const [id, k] = lr.dataset.liRm.split(':'); blockEdit(id, (blk) => { blk.items.splice(+k, 1); }); return true; }
+      return false;
+    };
+    $('#sbPlanet').addEventListener('click', onBlocks);
+    $('#sbInsp').addEventListener('click', (e) => { if (onBlocks(e)) e.stopImmediatePropagation(); }, true);
+    $('#sbPlanet').addEventListener('change', (e) => {
+      const tg = e.target.closest('[data-li-toggle]');
+      if (tg) { const [id, k] = tg.dataset.liToggle.split(':'); blockEdit(id, (blk) => { blk.items[+k].done = tg.checked; }); }
+    });
+    let liUndo = null;
+    $('#sbPlanet').addEventListener('input', (e) => {
+      const ed = e.target.closest('[data-li-edit]'); if (!ed) return;
+      const [id, k] = ed.dataset.liEdit.split(':');
+      const b = board(); const i = blockOwner(b, id); if (!i) return;
+      if (liUndo !== ed.dataset.liEdit) { pushUndo(b); liUndo = ed.dataset.liEdit; }
+      i.blocks.find((x) => x.id === id).items[+k].t = ed.value;
+      markDirty(b);
+    });
+    $('#sbPlanet').addEventListener('keydown', (e) => {
+      const ed = e.target.closest('[data-li-edit]');
+      if (ed && e.key === 'Enter') { e.preventDefault(); liUndo = null; const id = ed.dataset.liEdit.split(':')[0]; let k = 0; blockEdit(id, (blk) => { blk.items.splice(+ed.dataset.liEdit.split(':')[1] + 1, 0, { t: '', done: false }); k = +ed.dataset.liEdit.split(':')[1] + 1; }); const el = $(`[data-li-edit="${id}:${k}"]`); if (el) el.focus(); }
+    });
+    $('#sbInsp').addEventListener('click', (e) => { if (e.target.closest('#sbiNewLoose')) addLoose(); });
   }
 
   function init(s) {
@@ -1177,12 +1595,13 @@
     buildRingStyles();
     buildStars();
     bind();
+    bindExtras();
     renderAll();
   }
   function activate() { renderAll(); if (board() && st.level === 'solar') applyCam(false); }
 
   PS.star = {
-    init, activate, onKey, onPaste, openBoard, saveBoard, renderTitle,
+    init, activate, onKey, onPaste, openBoard, saveBoard, renderTitle, onDropFiles, receiveImage, newBoard,
     dirtyBoards: () => st.boards.filter((b) => b.dirty && (b.filePath || b.data.ideas.length > 1 || b.data.ideas[0].text)),
     _st: st,
   };

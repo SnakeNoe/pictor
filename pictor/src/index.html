@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: file:; media-src 'self' data: blob: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:">
 <title>Pictor</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="starboard.css">
@@ -40,6 +40,7 @@
     <button class="mbtn" id="openImageBtn">Open image</button>
     <button class="mbtn" id="importProjBtn">Import project</button>
     <button class="mbtn" id="saveProjBtn">Save project</button>
+    <button class="mbtn" id="sendToStarBtn" title="Add the current pixel art to Starboard">Send to Starboard</button>
     <div class="pop-wrap">
       <button class="mbtn" data-pop="savePop">Save image</button>
       <div id="savePop" class="popover" style="width:350px">
@@ -72,12 +73,24 @@
     <button class="mbtn" id="sbSave">Save board</button>
     <span class="mvsep"></span>
     <button class="mbtn" id="sbAddIdea">Add idea</button>
-    <button class="mbtn" disabled title="Arrives in the next build">Load image</button>
-    <button class="mbtn" disabled title="Arrives in the next build">Load video</button>
-    <button class="mbtn" disabled title="Arrives in the next build">Record voice</button>
+    <button class="mbtn" id="sbLoadImg" title="Add images to the selected idea (or a new one)">Load image</button>
+    <button class="mbtn" id="sbLoadVid" title="Add videos to the selected idea (or a new one)">Load video</button>
+    <button class="mbtn" id="sbRecord" title="Record a voice note into the selected idea">Record voice</button>
     <span class="mvsep"></span>
     <div class="pop-wrap"><button class="mbtn" data-pop="sbThemePop">Theme</button><div id="sbThemePop" class="popover" style="width:300px"></div></div>
-    <button class="mbtn" id="sbTidy" title="Rearrange every idea automatically (Ctrl+Z to undo)">Tidy up</button>
+    <div class="pop-wrap"><button class="mbtn" data-pop="sbTidyPop">Tidy up</button><div id="sbTidyPop" class="popover" style="width:250px">
+      <div class="pop-title">Rearrange every idea</div>
+      <button class="pop-item" data-layout="organic">Organic<small>Branches fan out below the start</small></button>
+      <button class="pop-item" data-layout="down">Tree · top to bottom</button>
+      <button class="pop-item" data-layout="right">Tree · left to right</button>
+      <button class="pop-item" data-layout="radial">Radial<small>The start in the middle</small></button>
+      <div class="small muted">Ctrl+Z undoes it</div></div></div>
+    <div class="pop-wrap"><button class="mbtn" data-pop="sbExportPop">Export</button><div id="sbExportPop" class="popover" style="width:250px">
+      <div class="pop-title">Export the map</div>
+      <button class="pop-item" data-export="png">PNG image</button>
+      <button class="pop-item" data-export="svg">SVG vector</button>
+      <button class="pop-item" data-export="pdf">PDF</button>
+      <button class="pop-item" data-export="md">Markdown outline<small>The tree as an indented list</small></button></div></div>
     <div class="pop-wrap"><button class="mbtn" data-pop="sbTrashPop" id="sbTrashBtn">Trash (0)</button><div id="sbTrashPop" class="popover" style="width:330px"></div></div>
     <span class="menu-spacer"></span>
     <div class="pop-wrap"><label for="sbSearch" class="hidden">Search ideas</label><input id="sbSearch" placeholder="Search titles and text  (Ctrl+F)" autocomplete="off"><div id="sbHits" class="popover" style="left:auto;right:0;width:340px"></div></div>
@@ -220,6 +233,7 @@
       <canvas id="sbMini" width="320" height="220" title="Click to move the view"></canvas>
       <div class="sb-empty hidden" id="sbEmpty"><div class="t">Start a board</div><div style="opacity:.75">A board is a space for ideas that connect like a family tree.</div><div class="row gap8 mt10"><button class="primary" id="sbEmptyNew">New board</button><button class="ghost" id="sbEmptyImport">Import board</button></div></div>
       <div id="sbConnect" class="popover" style="width:280px"></div>
+      <div id="sbRec" class="sb-rec hidden" role="status"><span class="dot-rec"></span>Recording <b id="sbRecTime">0:00</b><button id="sbRecStop">Stop and save</button><button id="sbRecCancel">Cancel</button></div>
     </main>
     <section id="sbInsp" class="scroll"></section>
   </section>

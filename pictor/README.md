@@ -1,11 +1,19 @@
-# Pictor (v0.2.0)
+# Pictor (v0.3.0)
 
 Creative desktop app for Windows, built with Electron. It has two modules:
 
 - **Pixel Studio**: images to pixel art, pixel selection and editing tools, color panel (HEX, screen eyedropper, color names), harmonies, shade ramp, mix, image palette, classic palettes, history and favorites, palette export, image export (PNG, WEBP, JPG, BMP, GIF, TIFF, ICO, SVG, PDF) and `.pxstudio` projects.
 - **Starboard**: idea boards connected like a family tree (parents, children, siblings, second parents and red strings), four zoom levels (Universe, Galaxy, Solar System, Planet), three themes (Galaxy, Corkboard, Sketchbook), search, path playback, minimap, trash, undo and `.starboard` boards.
+  - Ideas hold text, images, videos, audio files, recorded voice notes, checklists and links.
+  - Paste (Ctrl+V) or drop images and files into the selected idea, or as a new unattached idea when nothing is selected.
+  - Images travel both ways between Pixel Studio and Starboard.
+  - Board templates (Mind map, Detective board, Storyboard, Moodboard), four automatic layouts and export to PNG, SVG, PDF or a Markdown outline.
 
-Coming next for Starboard: images, videos, voice notes and checklists inside ideas, image exchange with Pixel Studio, map export, templates and automatic layouts.
+## Versions
+
+- **0.3.0**: Starboard content (images, video, audio, voice notes, checklists, links), Pixel Studio ↔ Starboard image exchange, templates, layouts, map export, new app icon. `.starboard` files now pack their media inside (older boards still open).
+- **0.2.0**: renamed to Pictor; Starboard first build; autosave switch in the title bar; selection clears when switching to a painting tool.
+- **0.1.1**: archived Pixel Studio build (see the `v0.1.1` tag).
 
 ## Easiest way
 
@@ -22,12 +30,13 @@ npm.cmd start
 npm.cmd run dist
 ```
 
-The installer is written to `dist\Pictor Setup 0.2.0.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**.
+The installer is written to `dist\Pictor Setup 0.3.0.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**.
 
 ## Where things are stored
 
 - App settings, history, favorites and custom backgrounds: `%APPDATA%\Pictor\`
-- Projects and boards: wherever you save them (`.pxstudio` and `.starboard`, one compressed file each).
+- Projects and boards: wherever you save them. `.pxstudio` is one compressed file; `.starboard` is one file that packs the board and all its images, videos and audio.
+- While a board is open, its media lives in a working folder inside `%APPDATA%\Pictor\media`, cleared each time the app starts.
 
 ## Shortcuts
 
@@ -35,7 +44,7 @@ The installer is written to `dist\Pictor Setup 0.2.0.exe`. Windows SmartScreen m
 
 **Pixel Studio**: Ctrl+V new project from the clipboard image · Ctrl+A select all · V W M B E F tools · G grid · Space+drag or middle mouse to pan · wheel to zoom · Alt+click picks a color · Delete erases the selection · Esc clears it
 
-**Starboard**: Ctrl+N new board · Ctrl+F search · Ctrl+V pastes text into the selected idea or as a new idea · F2 rename · Delete moves the idea to the trash · Esc leaves Planet view · wheel zooms (past the limits it changes level) · drag empty space to pan · drag an idea to move it with its branch (Shift moves it alone) · drag the dot under an idea to connect it or create a child
+**Starboard**: Ctrl+N new board · Ctrl+F search · Ctrl+V pastes text or images into the selected idea or as a new idea · Esc or a click on empty space deselects · F2 rename · Delete moves the idea to the trash · Esc leaves Planet view · wheel zooms (past the limits it changes level) · drag empty space to pan · drag an idea to move it with its branch (Shift moves it alone) · drag the dot under an idea to connect it or create a child
 
 ## Project layout
 

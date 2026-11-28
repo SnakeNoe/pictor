@@ -892,6 +892,17 @@
     $('#emptyImport').addEventListener('click', () => openProject());
     $('#saveProjBtn').addEventListener('click', () => saveProject(proj()));
     $('#saveImageBtn').addEventListener('click', saveImage);
+    $('#sendToStarBtn').addEventListener('click', async () => {
+      const p = proj();
+      if (!p) { toast('Open or draw something first'); return; }
+      const scale = Math.max(1, Math.min(16, Math.floor(512 / Math.max(p.w, p.h))));
+      const id = PS.pixelsToImageData(p.px, p.w, p.h, scale);
+      const c = document.createElement('canvas');
+      c.width = id.width; c.height = id.height;
+      c.getContext('2d').putImageData(id, 0, 0);
+      PS.app.setModule('star');
+      await PS.star.receiveImage(c.toDataURL('image/png'), p.name);
+    });
     $('#savePop').addEventListener('popopen', renderSavePop);
     $('#fmtList').addEventListener('click', (e) => { const b = e.target.closest('[data-fmt]'); if (b) { st.fmt = b.dataset.fmt; renderSavePop(); } });
     $('#scaleList').addEventListener('click', (e) => { const b = e.target.closest('[data-scale]'); if (b) { st.scale = +b.dataset.scale; renderSavePop(); } });

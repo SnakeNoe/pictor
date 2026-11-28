@@ -6,7 +6,7 @@
 
   let settings = null;
   let backgrounds = [];
-  const app = (PS.app = { module: 'pixel' });
+  const app = (PS.app = { module: 'pixel', setModule: (m) => setModule(m) });
 
   // Save the renderer-owned settings shortly after a change.
   let persistTimer = null;
@@ -150,6 +150,11 @@
       if (/\.(pxstudio|starboard)$/i.test(file.name)) {
         const fp = api.pathForFile(file);
         if (fp) await openPath(fp);
+        return;
+      }
+      if (app.module === 'star') {
+        const paths = Array.from(e.dataTransfer.files).map((f) => api.pathForFile(f)).filter(Boolean);
+        if (paths.length) await PS.star.onDropFiles(paths);
         return;
       }
       if (!file.type.startsWith('image/')) { toast('Drop an image (PNG, JPG, WEBP, BMP, GIF), a .pxstudio project or a .starboard board'); return; }

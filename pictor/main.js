@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
+const crypto = require('crypto');
 
 let win = null;
 let allowClose = false;
@@ -83,6 +84,10 @@ function createWindow() {
     win.maximize();
     win.show();
   });
+  // Microphone for voice notes in Starboard.
+  const ses = win.webContents.session;
+  ses.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media' || permission === 'clipboard-sanitized-write'));
+  ses.setPermissionCheckHandler((_wc, permission) => permission === 'media' || permission === 'clipboard-sanitized-write');
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
   win.on('close', (e) => {
     if (allowClose) return;
@@ -106,7 +111,10 @@ if (!app.requestSingleInstanceLock()) {
       if (p) win.webContents.send('app:open-path', p);
     }
   });
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    try { fs.rmSync(mediaRoot(), { recursive: true, force: true }); } catch { /* not there yet */ }
+    createWindow();
+  });
 }
 app.on('window-all-closed', () => app.quit());
 
@@ -203,8 +211,112 @@ function buildPDF(w, h, rgba) {
   return Buffer.concat(parts);
 }
 
-// ---------- projects: .pxstudio / .starboard = gzip-compressed JSON, one file ----------
-ipcMain.handle('project:save', async (_e, { kind = 'pixel', filePath, defaultName, json }) => {
+// ---------- media store for Starboard ----------
+// Each open board gets a working folder with its images, videos and audio.
+// Saving packs board.json plus those files into one .starboard (zip) file.
+const mediaRoot = () => path.join(app.getPath('userData'), 'media');
+function mediaDir(id) {
+  if (!/^[a-z0-9]{8,40}$/i.test(String(id))) throw new Error('Invalid media id');
+  const d = path.join(mediaRoot(), id);
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+const mediaBase = (id) => pathToFileURL(mediaDir(id) + path.sep).href;
+const MEDIA = {
+  image: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'],
+  video: ['mp4', 'webm', 'mov', 'm4v'],
+  audio: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'weba', 'opus'],
+};
+function kindOf(ext) {
+  ext = ext.toLowerCase();
+  return Object.keys(MEDIA).find((k) => MEDIA[k].includes(ext)) || null;
+}
+function storeMedia(id, srcPath) {
+  const ext = path.extname(srcPath).slice(1).toLowerCase();
+  const kind = kindOf(ext);
+  if (!kind) return { error: 'This file type is not supported: .' + ext };
+  const file = crypto.randomBytes(8).toString('hex') + '.' + ext;
+  fs.copyFileSync(srcPath, path.join(mediaDir(id), file));
+  return { file, kind, name: path.parse(srcPath).name, size: fs.statSync(srcPath).size };
+}
+ipcMain.handle('media:session', () => {
+  const id = crypto.randomBytes(10).toString('hex');
+  return { id, base: mediaBase(id) };
+});
+ipcMain.handle('media:pick', async (_e, { id, kind }) => {
+  const filters = kind ? [{ name: kind[0].toUpperCase() + kind.slice(1), extensions: MEDIA[kind] }]
+    : [{ name: 'Images, videos and audio', extensions: [...MEDIA.image, ...MEDIA.video, ...MEDIA.audio] }];
+  const r = await dialog.showOpenDialog(win, { title: 'Add to idea', properties: ['openFile', 'multiSelections'], filters });
+  if (r.canceled) return [];
+  return r.filePaths.map((fp) => storeMedia(id, fp));
+});
+ipcMain.handle('media:addPath', (_e, { id, filePath }) => {
+  try { return storeMedia(id, filePath); } catch (err) { return { error: err.message }; }
+});
+ipcMain.handle('media:addData', (_e, { id, data, ext, name }) => {
+  ext = String(ext || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const kind = kindOf(ext);
+  if (!kind) return { error: 'Unsupported type' };
+  const file = crypto.randomBytes(8).toString('hex') + '.' + ext;
+  fs.writeFileSync(path.join(mediaDir(id), file), Buffer.from(data));
+  return { file, kind, name: name || 'Untitled', size: data.length || data.byteLength };
+});
+ipcMain.handle('media:dataURL', (_e, { id, file }) => {
+  const fp = path.join(mediaDir(id), path.basename(file));
+  if (!fs.existsSync(fp)) return null;
+  return fileToDataURL(fp);
+});
+ipcMain.handle('shell:open', (_e, url) => {
+  if (/^https?:\/\//i.test(String(url))) shell.openExternal(url);
+});
+
+// ---------- minimal ZIP (store + inflate) ----------
+const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+function crc32(buf) { let c = -1; for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+function zipWrite(entries) {
+  const parts = [], central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'utf8');
+    const crc = crc32(e.data);
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(0, 8);
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(e.data.length, 18); h.writeUInt32LE(e.data.length, 22); h.writeUInt16LE(name.length, 26);
+    parts.push(h, name, e.data);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(e.data.length, 20); c.writeUInt32LE(e.data.length, 24); c.writeUInt16LE(name.length, 28);
+    c.writeUInt32LE(offset, 42);
+    central.push(c, name);
+    offset += 30 + name.length + e.data.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, end]);
+}
+function zipRead(buf) {
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('Not a valid board file');
+  const count = buf.readUInt16LE(e + 10);
+  let p = buf.readUInt32LE(e + 16);
+  const out = new Map();
+  for (let i = 0; i < count; i++) {
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20);
+    const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), local = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nlen).toString('utf8');
+    const lstart = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.slice(lstart, lstart + csize);
+    out.set(name, method === 8 ? zlib.inflateRawSync(raw) : raw);
+    p += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
+// ---------- projects: .pxstudio (gzip JSON) and .starboard (zip with media) ----------
+ipcMain.handle('project:save', async (_e, { kind = 'pixel', filePath, defaultName, json, mediaId, media }) => {
   const k = KINDS[kind];
   let target = filePath;
   if (!target) {
@@ -216,7 +328,21 @@ ipcMain.handle('project:save', async (_e, { kind = 'pixel', filePath, defaultNam
     if (r.canceled || !r.filePath) return null;
     target = r.filePath;
   }
-  fs.writeFileSync(target, zlib.gzipSync(Buffer.from(json, 'utf8')));
+  if (kind === 'star') {
+    const entries = [{ name: 'board.json', data: Buffer.from(json, 'utf8') }];
+    if (mediaId) {
+      const dir = mediaDir(mediaId);
+      for (const f of new Set(media || [])) {
+        const fp = path.join(dir, path.basename(f));
+        if (fs.existsSync(fp)) entries.push({ name: 'media/' + path.basename(f), data: fs.readFileSync(fp) });
+      }
+    }
+    const tmp = target + '.saving';
+    fs.writeFileSync(tmp, zipWrite(entries));
+    fs.renameSync(tmp, target);
+  } else {
+    fs.writeFileSync(target, zlib.gzipSync(Buffer.from(json, 'utf8')));
+  }
   return { filePath: target, recent: addRecent(kind, target) };
 });
 
@@ -235,8 +361,24 @@ ipcMain.handle('project:open', async (_e, opts) => {
   }
   if (!fs.existsSync(fp)) return { error: 'File not found: ' + fp };
   try {
-    const json = zlib.gunzipSync(fs.readFileSync(fp)).toString('utf8');
-    return { filePath: fp, json, recent: addRecent(kind, fp) };
+    const buf = fs.readFileSync(fp);
+    if (buf[0] === 0x1f && buf[1] === 0x8b) {
+      const json = zlib.gunzipSync(buf).toString('utf8');
+      const res = { filePath: fp, json, recent: addRecent(kind, fp) };
+      if (kind === 'star') { const id = crypto.randomBytes(10).toString('hex'); Object.assign(res, { mediaId: id, mediaBase: mediaBase(id) }); }
+      return res;
+    }
+    if (kind === 'star' && buf[0] === 0x50 && buf[1] === 0x4b) {
+      const files = zipRead(buf);
+      const id = crypto.randomBytes(10).toString('hex');
+      const dir = mediaDir(id);
+      for (const [name, data] of files) {
+        if (name.startsWith('media/')) fs.writeFileSync(path.join(dir, path.basename(name)), data);
+      }
+      const json = (files.get('board.json') || Buffer.from('')).toString('utf8');
+      return { filePath: fp, json, mediaId: id, mediaBase: mediaBase(id), recent: addRecent(kind, fp) };
+    }
+    return { error: 'This file is not a ' + k.label };
   } catch (err) {
     return { error: 'Could not read this file (' + err.message + ')' };
   }

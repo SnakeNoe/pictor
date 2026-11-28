@@ -12,7 +12,8 @@ contextBridge.exposeInMainWorld('api', {
 
   saveProject: (opts) => ipcRenderer.invoke('project:save', opts),
   openProject: (opts) => ipcRenderer.invoke('project:open', opts),
-  removeRecent: (fp) => ipcRenderer.invoke('recent:remove', fp),
+  removeRecent: (fp, kind) => ipcRenderer.invoke('recent:remove', fp, kind),
+  fileExists: (fp) => ipcRenderer.invoke('file:exists', fp),
   pendingOpen: () => ipcRenderer.invoke('app:pending-open'),
   onOpenPath: (cb) => ipcRenderer.on('app:open-path', (_e, p) => cb(p)),
   pathForFile: (file) => {

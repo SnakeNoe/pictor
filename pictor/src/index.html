@@ -3,20 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:">
-<title>Pixel Studio</title>
+<title>Pictor</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="starboard.css">
 </head>
 <body>
 <div id="app" class="surface-dark">
 
 <header id="titlebar">
   <span id="logoPixel" class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="1" y="1" width="9" height="9" rx="2" fill="#ff7a59"/><rect x="12" y="1" width="9" height="9" rx="2" fill="#f2d06b"/><rect x="1" y="12" width="9" height="9" rx="2" fill="#4f86c6"/><rect x="12" y="12" width="9" height="9" rx="2" fill="#79a88f"/></svg></span>
-  <span id="logoStar" class="logo hidden" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M4 16L9 6l5 7 5-9" fill="none" stroke="#7f8fd6" stroke-width="1.2"/><circle cx="4" cy="16" r="2.2" fill="#dfe5ff"/><circle cx="9" cy="6" r="2.6" fill="#fff"/><circle cx="14" cy="13" r="1.8" fill="#b9c6ff"/><circle cx="19" cy="4" r="2" fill="#f2d06b"/></svg></span>
+  <span id="logoStar" class="logo hidden" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 160 160"><g stroke="#B9C6FF" stroke-width="9" stroke-linecap="round"><path d="M70 82L36 58"/><path d="M70 82L124 30"/><path d="M70 82L56 132"/><path d="M70 82L118 100"/></g><circle cx="36" cy="58" r="17" fill="#FF7A59"/><circle cx="124" cy="30" r="11" fill="#F2C14E"/><circle cx="56" cy="132" r="13" fill="#4F86C6"/><circle cx="118" cy="100" r="15" fill="#79A88F"/><circle cx="70" cy="82" r="21" fill="#FFFFFF"/></svg></span>
   <span id="appName">Pixel Studio</span>
   <span id="projTitle"></span>
+  <label class="autosave-pill no-drag" title="Autosave: once you have saved a project yourself, every change is saved automatically">
+    <input type="checkbox" id="autosaveToggle" role="switch" aria-label="Autosave">
+    <span class="track" aria-hidden="true"><span class="knob"></span></span>
+    <span class="lbl">Autosave</span>
+  </label>
   <button id="switchBtn" class="switch no-drag"><span id="switchLabel">Switch to Ideas</span><svg id="switchArrow" width="40" height="18" viewBox="0 0 40 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 11C7 3 12 3 16 9S25 16 30 9c1.4-2 3-3.4 6-4"/><path d="M30 3.4l6 1.6-2.6 5.4"/></svg></button>
   <span class="drag-fill"></span>
-  <button id="settingsBtn" class="tb-btn no-drag" title="Settings" aria-label="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
 </header>
 
 <nav id="menubar">
@@ -61,8 +66,21 @@
       </div>
     </div>
   </div>
-  <div id="sbMenu" class="menu hidden">
-    <span class="small muted">Starboard arrives in the next build.</span>
+  <div id="sbMenu" class="menu hidden" style="flex:1">
+    <button class="mbtn" id="sbNew">New board</button>
+    <button class="mbtn" id="sbImport">Import board</button>
+    <button class="mbtn" id="sbSave">Save board</button>
+    <span class="mvsep"></span>
+    <button class="mbtn" id="sbAddIdea">Add idea</button>
+    <button class="mbtn" disabled title="Arrives in the next build">Load image</button>
+    <button class="mbtn" disabled title="Arrives in the next build">Load video</button>
+    <button class="mbtn" disabled title="Arrives in the next build">Record voice</button>
+    <span class="mvsep"></span>
+    <div class="pop-wrap"><button class="mbtn" data-pop="sbThemePop">Theme</button><div id="sbThemePop" class="popover" style="width:300px"></div></div>
+    <button class="mbtn" id="sbTidy" title="Rearrange every idea automatically (Ctrl+Z to undo)">Tidy up</button>
+    <div class="pop-wrap"><button class="mbtn" data-pop="sbTrashPop" id="sbTrashBtn">Trash (0)</button><div id="sbTrashPop" class="popover" style="width:330px"></div></div>
+    <span class="menu-spacer"></span>
+    <div class="pop-wrap"><label for="sbSearch" class="hidden">Search ideas</label><input id="sbSearch" placeholder="Search titles and text  (Ctrl+F)" autocomplete="off"><div id="sbHits" class="popover" style="left:auto;right:0;width:340px"></div></div>
   </div>
 </nav>
 
@@ -183,12 +201,27 @@
     </section>
   </section>
 
-  <section id="starboard" class="module hidden">
-    <div class="sb-placeholder">
-      <svg width="64" height="64" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 16L9 6l5 7 5-9" fill="none" stroke="#7f8fd6" stroke-width="1"/><circle cx="4" cy="16" r="2.2" fill="#dfe5ff"/><circle cx="9" cy="6" r="2.6" fill="#fff"/><circle cx="14" cy="13" r="1.8" fill="#b9c6ff"/><circle cx="19" cy="4" r="2" fill="#f2d06b"/></svg>
-      <h1>Starboard</h1>
-      <p>The idea space (Universe, Galaxy, Solar System and Planet views) comes in the next build.</p>
-    </div>
+  <section id="starboard" class="module hidden sb theme-galaxy">
+    <div id="sbStars" class="sb-stars"></div>
+    <aside id="sbSide">
+      <div class="side-head"><span>Boards</span><button class="side-plus plus" id="sbNewSide" aria-label="New board">+</button></div>
+      <div id="sbBoards" class="side-list scroll" style="flex:1;max-height:none"></div>
+      <div class="side-head"><span>Recent boards</span></div>
+      <div id="sbRecent" class="side-list scroll"></div>
+      <div class="sb-note">Each board is one <b>.starboard</b> file saved where you choose.</div>
+    </aside>
+    <main id="sbMain">
+      <div id="sbUniverse" class="sb-level hidden"></div>
+      <div id="sbGalaxy" class="sb-level hidden"></div>
+      <div id="sbSolar" class="sb-level"><div id="sbWorld"><svg id="sbLines" xmlns="http://www.w3.org/2000/svg"></svg><div id="sbCards"></div></div></div>
+      <div id="sbPlanet" class="sb-level hidden scroll"></div>
+      <div class="sb-topbar" id="sbTop"><div class="sb-crumbs" id="sbCrumbs"></div><button class="sb-pill" id="sbPlay">▶ Play path</button></div>
+      <div class="sb-zoombar" id="sbZoom"></div>
+      <canvas id="sbMini" width="320" height="220" title="Click to move the view"></canvas>
+      <div class="sb-empty hidden" id="sbEmpty"><div class="t">Start a board</div><div style="opacity:.75">A board is a space for ideas that connect like a family tree.</div><div class="row gap8 mt10"><button class="primary" id="sbEmptyNew">New board</button><button class="ghost" id="sbEmptyImport">Import board</button></div></div>
+      <div id="sbConnect" class="popover" style="width:280px"></div>
+    </main>
+    <section id="sbInsp" class="scroll"></section>
   </section>
 </main>
 
@@ -201,6 +234,7 @@
 <script src="js/encoders.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/pixel-studio.js"></script>
+<script src="js/starboard.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -484,6 +484,13 @@
     }
   }
   function afterSel() { requestDraw(); renderSelection(); }
+  // Painting tools work on the whole image, so switching to one clears the selection.
+  function setTool(id) {
+    st.tool = id;
+    const p = proj();
+    if (p && p.sel.size && (id === 'pencil' || id === 'eraser' || id === 'bucket')) { p.sel = new Set(); afterSel(); }
+    renderTools();
+  }
   function afterPaint() { requestDraw(); renderImageSections(); renderSelection(); }
 
   cv.addEventListener('pointerdown', (e) => {
@@ -866,7 +873,7 @@
       return;
     }
     const tool = TOOLS.find((t) => t[3] === k);
-    if (tool) { st.tool = tool[0]; renderTools(); return; }
+    if (tool) { setTool(tool[0]); return; }
     if (k === 'g') { st.grid = !st.grid; renderTools(); requestDraw(); }
   }
   function onKeyUp(e) {
@@ -937,7 +944,7 @@
     $('#applyBtn').addEventListener('click', applySelection);
     $('#autoApply').addEventListener('change', (e) => { st.auto = e.target.checked; });
     $('#clearSel').addEventListener('click', () => { const p = proj(); if (p) { p.sel = new Set(); afterSel(); } });
-    $('#toolBtns').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b) { st.tool = b.dataset.tool; renderTools(); } });
+    $('#toolBtns').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); });
     $('#undoBtn').addEventListener('click', undo);
     $('#redoBtn').addEventListener('click', redo);
     $('#gridBtn').addEventListener('click', () => { st.grid = !st.grid; renderTools(); requestDraw(); });

@@ -1,0 +1,58 @@
+# Pictor (v0.2.0)
+
+Creative desktop app for Windows, built with Electron. It has two modules:
+
+- **Pixel Studio**: images to pixel art, pixel selection and editing tools, color panel (HEX, screen eyedropper, color names), harmonies, shade ramp, mix, image palette, classic palettes, history and favorites, palette export, image export (PNG, WEBP, JPG, BMP, GIF, TIFF, ICO, SVG, PDF) and `.pxstudio` projects.
+- **Starboard**: idea boards connected like a family tree (parents, children, siblings, second parents and red strings), four zoom levels (Universe, Galaxy, Solar System, Planet), three themes (Galaxy, Corkboard, Sketchbook), search, path playback, minimap, trash, undo and `.starboard` boards.
+
+Coming next for Starboard: images, videos, voice notes and checklists inside ideas, image exchange with Pixel Studio, map export, templates and automatic layouts.
+
+## Easiest way
+
+Double-click **start.bat** to run the app, or **build-installer.bat** to create the installer.
+If Node.js is not installed, they download a portable copy into `tools\node` (inside this folder).
+
+## Terminal
+
+Use **Command Prompt (cmd)**, not PowerShell, or call `npm.cmd` instead of `npm`:
+
+```bash
+npm.cmd install
+npm.cmd start
+npm.cmd run dist
+```
+
+The installer is written to `dist\Pictor Setup 0.2.0.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**.
+
+## Where things are stored
+
+- App settings, history, favorites and custom backgrounds: `%APPDATA%\Pictor\`
+- Projects and boards: wherever you save them (`.pxstudio` and `.starboard`, one compressed file each).
+
+## Shortcuts
+
+**Everywhere**: Ctrl+S save · Ctrl+Z / Ctrl+Y undo / redo
+
+**Pixel Studio**: Ctrl+V new project from the clipboard image · Ctrl+A select all · V W M B E F tools · G grid · Space+drag or middle mouse to pan · wheel to zoom · Alt+click picks a color · Delete erases the selection · Esc clears it
+
+**Starboard**: Ctrl+N new board · Ctrl+F search · Ctrl+V pastes text into the selected idea or as a new idea · F2 rename · Delete moves the idea to the trash · Esc leaves Planet view · wheel zooms (past the limits it changes level) · drag empty space to pan · drag an idea to move it with its branch (Shift moves it alone) · drag the dot under an idea to connect it or create a child
+
+## Project layout
+
+```
+main.js                main process: window, dialogs, files, settings, screen eyedropper
+preload.js             safe bridge exposed to the UI as window.api
+src/index.html         UI
+src/styles.css         shared styles and Pixel Studio
+src/starboard.css      Starboard styles and themes
+src/js/colors.js       color math, names, classic palettes
+src/js/pixelate.js     image → pixel art (downscale, k-means palette, edge cleanup)
+src/js/encoders.js     BMP, TIFF, ICO, GIF, SVG encoders
+src/js/ui.js           toasts, modals, popovers
+src/js/pixel-studio.js Pixel Studio module
+src/js/starboard.js    Starboard module
+src/js/app.js          app shell: settings, backgrounds, module switch, close prompt
+src/eyedropper.html + src/js/eyedropper.js   fullscreen picker window
+assets/backgrounds     built-in backgrounds
+build/                 icons (app, .pxstudio, .starboard)
+```

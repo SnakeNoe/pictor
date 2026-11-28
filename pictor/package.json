@@ -1,24 +1,31 @@
 {
-  "name": "pixel-studio",
-  "productName": "Pixel Studio",
-  "version": "0.1.0",
-  "description": "Creative desktop app: Pixel Studio (pixel art and colors) and Starboard (idea maps).",
+  "name": "pictor",
+  "productName": "Pictor",
+  "version": "0.2.0",
+  "description": "Pictor: Pixel Studio (pixel art and colors) and Starboard (idea maps).",
   "main": "main.js",
-  "author": "Pixel Studio",
+  "author": "Pictor",
   "license": "UNLICENSED",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis",
     "pack": "electron-builder --win dir"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "allowScripts": {
+    "electron": true,
+    "electron-winstaller": true
   },
   "build": {
-    "appId": "com.pixelstudio.app",
-    "productName": "Pixel Studio",
+    "appId": "com.pictor.app",
+    "productName": "Pictor",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -28,14 +35,20 @@
       "preload.js",
       "src/**/*",
       "assets/**/*",
-      "build/icon.png"
+      "build/*.png"
     ],
     "fileAssociations": [
       {
         "ext": "pxstudio",
         "name": "Pixel Studio project",
         "description": "Pixel Studio project",
-        "icon": "build/icon.ico"
+        "icon": "build/pxstudio.ico"
+      },
+      {
+        "ext": "starboard",
+        "name": "Starboard board",
+        "description": "Starboard board",
+        "icon": "build/starboard.ico"
       }
     ],
     "win": {
@@ -47,7 +60,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Pixel Studio"
+      "shortcutName": "Pictor"
     }
   }
 }

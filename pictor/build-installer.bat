@@ -1,9 +1,19 @@
 @echo off
+rem Re-open inside "cmd /k" so the window never closes on its own.
+if not "%~1"=="__inner" (
+  cmd /k ""%~f0" __inner"
+  exit /b
+)
 setlocal
 cd /d "%~dp0"
-title Pixel Studio - build installer
+title Pictor - build installer
+echo ==== Pictor installer ====
+echo Folder: %cd%
+
 call "%~dp0_node.bat"
 if errorlevel 1 goto fail
+echo Node.js: & node -v
+echo npm: %NPM%
 
 if exist "node_modules\electron-builder" goto build
 echo.
@@ -13,6 +23,11 @@ call "%NPM%" install
 if errorlevel 1 goto fail
 
 :build
+rem Safety net: if npm still skipped Electron's download step, run it here.
+if not exist "node_modules\electron\dist\electron.exe" (
+  call "%NPM%" install-scripts approve electron --no-allow-scripts-pin
+  call "%NPM%" rebuild electron
+)
 echo.
 echo Building the installer...
 echo.
@@ -21,7 +36,6 @@ if errorlevel 1 goto failbuild
 echo.
 echo Done. The installer is in the "dist" folder.
 start "" "%~dp0dist"
-pause
 goto end
 
 :failbuild
@@ -31,8 +45,6 @@ echo right-click build-installer.bat and choose "Run as administrator".
 :fail
 echo.
 echo Something went wrong. Copy the messages above and send them to Claude.
-pause
-exit /b 1
 
 :end
 endlocal

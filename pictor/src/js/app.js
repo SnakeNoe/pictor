@@ -78,20 +78,19 @@
     $('#appName').textContent = pix ? 'Pixel Studio' : 'Starboard';
     $('#switchLabel').textContent = pix ? 'Switch to Ideas' : 'Switch to Pixel Studio';
     $('#switchBtn').classList.toggle('reverse', !pix);
-    document.title = pix ? 'Pixel Studio' : 'Starboard';
+    document.title = pix ? 'Pictor · Pixel Studio' : 'Pictor · Starboard';
     PS.closePopovers(null);
-    if (pix) PS.pixel.renderTitle(); else $('#projTitle').textContent = '';
+    if (pix) PS.pixel.renderTitle(); else { $('#projTitle').textContent = ''; PS.star.activate(); PS.star.renderTitle(); }
   }
 
-  // ---------- settings ----------
-  function openSettings() {
-    modal({
-      title: 'Settings',
-      html: `<label class="check-row"><input type="checkbox" id="setAutosave" ${settings.autosave ? 'checked' : ''}>
-        <span><b>Autosave</b><br><span class="small muted">Starts working after you save a project manually for the first time. Applies to Pixel Studio and Starboard.</span></span></label>
-        <div class="small muted" style="margin-top:12px">Before closing the app or a project with unsaved changes, the app always asks whether to save. App settings are stored in the app's data folder.</div>`,
-      buttons: [{ label: 'Done', value: true, primary: true }],
-      onOpen: (el) => el.querySelector('#setAutosave').addEventListener('change', (e) => { settings.autosave = e.target.checked; PS.persist(); }),
+  // ---------- autosave switch ----------
+  function bindAutosave() {
+    const t = $('#autosaveToggle');
+    t.checked = settings.autosave !== false;
+    t.addEventListener('change', () => {
+      settings.autosave = t.checked;
+      PS.persist();
+      toast(t.checked ? 'Autosave on: projects you have saved once are saved automatically' : 'Autosave off');
     });
   }
 
@@ -101,7 +100,7 @@
     if (closing) return;
     closing = true;
     try {
-      const dirty = PS.pixel.dirtyProjects();
+      const dirty = [...PS.pixel.dirtyProjects().map((p) => ({ kind: 'pixel', p, name: p.name })), ...PS.star.dirtyBoards().map((p) => ({ kind: 'star', p, name: p.name }))];
       if (!dirty.length) { api.confirmClose(); return; }
       const v = await modal({
         title: dirty.length === 1 ? `Save changes to “${dirty[0].name}”?` : `Save changes to ${dirty.length} projects?`,
@@ -110,8 +109,9 @@
       });
       if (!v) return;
       if (v === 'save') {
-        for (const p of dirty) {
-          if (!(await PS.pixel.saveProject(p))) return;
+        for (const d of dirty) {
+          const ok = d.kind === 'pixel' ? await PS.pixel.saveProject(d.p) : await PS.star.saveBoard(d.p);
+          if (!ok) return;
         }
       }
       api.confirmClose();
@@ -129,7 +129,8 @@
   });
   function bindPasteDrop() {
     document.addEventListener('paste', async (e) => {
-      if (app.module !== 'pixel') return;
+      if ($('#modalRoot').children.length) return;
+      if (app.module === 'star') { PS.star.onPaste(e); return; }
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       const item = Array.from(e.clipboardData ? e.clipboardData.items : []).find((i) => i.type.startsWith('image/'));
@@ -146,15 +147,20 @@
       body.classList.remove('drop-hint');
       const file = e.dataTransfer && e.dataTransfer.files[0];
       if (!file) return;
-      if (/\.pxstudio$/i.test(file.name)) {
+      if (/\.(pxstudio|starboard)$/i.test(file.name)) {
         const fp = api.pathForFile(file);
-        if (fp) { setModule('pixel'); await PS.pixel.openProject(fp); }
+        if (fp) await openPath(fp);
         return;
       }
-      if (!file.type.startsWith('image/')) { toast('Drop an image (PNG, JPG, WEBP, BMP, GIF) or a .pxstudio project'); return; }
+      if (!file.type.startsWith('image/')) { toast('Drop an image (PNG, JPG, WEBP, BMP, GIF), a .pxstudio project or a .starboard board'); return; }
       setModule('pixel');
       await PS.pixel.newFromDataURL(await readAsDataURL(file), file.name.replace(/\.[^.]+$/, ''));
     });
+  }
+
+  async function openPath(fp) {
+    if (/\.starboard$/i.test(fp)) { setModule('star'); await PS.star.openBoard(fp); }
+    else { setModule('pixel'); await PS.pixel.openProject(fp); }
   }
 
   // ---------- start ----------
@@ -162,24 +168,26 @@
     settings = await api.getSettings();
     settings.history = settings.history || [];
     settings.favorites = settings.favorites || [];
+    settings.recentBoards = settings.recentBoards || [];
     backgrounds = await api.listBackgrounds();
     applyLook();
     renderBgGrid();
     bindBackgrounds();
     $('#bgPop').addEventListener('popopen', renderBgGrid);
     PS.pixel.init(settings);
+    PS.star.init(settings);
     $('#switchBtn').addEventListener('click', () => setModule(app.module === 'pixel' ? 'star' : 'pixel'));
-    $('#settingsBtn').addEventListener('click', openSettings);
+    bindAutosave();
     api.onCloseRequest(onCloseRequest);
     bindPasteDrop();
     document.addEventListener('keydown', (e) => {
       if ($('#modalRoot').children.length) return;
-      if (app.module === 'pixel') PS.pixel.onKey(e);
+      if (app.module === 'pixel') PS.pixel.onKey(e); else PS.star.onKey(e);
     });
     document.addEventListener('keyup', (e) => PS.pixel.onKeyUp(e));
-    api.onOpenPath((p) => { setModule('pixel'); PS.pixel.openProject(p); });
+    api.onOpenPath((p) => openPath(p));
     const pending = await api.pendingOpen();
-    if (pending) PS.pixel.openProject(pending);
+    if (pending) openPath(pending);
   }
   start().catch((err) => {
     console.error(err);

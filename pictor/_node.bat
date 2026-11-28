@@ -32,5 +32,11 @@ set "NPM=%NODE_DIR%\npm.cmd"
 exit /b 0
 
 :use_system
-set "NPM=npm.cmd"
-exit /b 0
+rem Use the full path of npm.cmd: calling it by name in quotes makes cmd
+rem resolve its folder wrongly (it looks for npm inside this project).
+for /f "delims=" %%i in ('where npm.cmd 2^>nul') do (
+  set "NPM=%%i"
+  exit /b 0
+)
+echo Node.js is installed but npm.cmd was not found.
+exit /b 1

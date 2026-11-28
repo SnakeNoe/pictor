@@ -214,3 +214,14 @@ input[type=range] { accent-color: var(--accent); }
 .check-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: var(--pop); border: 1px solid var(--pop-line); color: var(--text-chrome); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); z-index: 70; max-width: 640px; text-align: center; }
 .drop-hint { outline: 3px dashed var(--accent); outline-offset: -10px; }
+
+/* autosave switch in the title bar */
+.autosave-pill { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 6px; border-radius: 14px; cursor: pointer; color: var(--muted-chrome); font-size: 12px; }
+.autosave-pill:hover { background: #1b1b23; }
+.autosave-pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.autosave-pill .track { position: relative; width: 34px; height: 20px; border-radius: 10px; background: #3a3a46; transition: background .2s; }
+.autosave-pill .knob { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #c9c8d6; transition: transform .2s, background .2s; }
+.autosave-pill input:checked + .track { background: #2fa36b; }
+.autosave-pill input:checked + .track .knob { transform: translateX(14px); background: #ffffff; }
+.autosave-pill input:checked ~ .lbl { color: #9fe0bd; }
+.autosave-pill input:focus-visible + .track { outline: 2px solid #ffb39e; outline-offset: 2px; }

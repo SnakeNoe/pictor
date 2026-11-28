@@ -1,4 +1,4 @@
-// Pixel Studio — main process
+// Pictor — main process
 // Owns windows, native dialogs, file I/O, settings and the screen eyedropper.
 const {
   app, BrowserWindow, ipcMain, dialog, screen, desktopCapturer, clipboard, shell,
@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = {
   history: [],
   favorites: [],
   recent: [],
+  recentBoards: [],
 };
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const bgDir = () => path.join(app.getPath('userData'), 'backgrounds');
@@ -42,15 +43,20 @@ function patchSettings(patch) {
   writeSettings(s);
   return s;
 }
-function addRecent(filePath) {
+const KINDS = {
+  pixel: { ext: 'pxstudio', label: 'Pixel Studio project', list: 'recent' },
+  star: { ext: 'starboard', label: 'Starboard board', list: 'recentBoards' },
+};
+function addRecent(kind, filePath) {
   const s = readSettings();
-  s.recent = [filePath, ...s.recent.filter((p) => p !== filePath)].slice(0, 10);
+  const key = KINDS[kind].list;
+  s[key] = [filePath, ...(s[key] || []).filter((p) => p !== filePath)].slice(0, 12);
   writeSettings(s);
-  return s.recent;
+  return s[key];
 }
 
 function findProjectArg(argv) {
-  return (argv || []).find((a) => typeof a === 'string' && a.toLowerCase().endsWith('.pxstudio')) || null;
+  return (argv || []).find((a) => typeof a === 'string' && /\.(pxstudio|starboard)$/i.test(a)) || null;
 }
 
 // ---------- window ----------
@@ -61,7 +67,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 700,
     show: false,
-    title: 'Pixel Studio',
+    title: 'Pictor',
     backgroundColor: '#101015',
     icon: path.join(__dirname, 'build', 'icon.png'),
     titleBarStyle: 'hidden',
@@ -197,48 +203,53 @@ function buildPDF(w, h, rgba) {
   return Buffer.concat(parts);
 }
 
-// ---------- projects (.pxstudio = gzip-compressed JSON, one file) ----------
-ipcMain.handle('project:save', async (_e, { filePath, defaultName, json }) => {
+// ---------- projects: .pxstudio / .starboard = gzip-compressed JSON, one file ----------
+ipcMain.handle('project:save', async (_e, { kind = 'pixel', filePath, defaultName, json }) => {
+  const k = KINDS[kind];
   let target = filePath;
   if (!target) {
     const r = await dialog.showSaveDialog(win, {
-      title: 'Save project',
+      title: kind === 'star' ? 'Save board' : 'Save project',
       defaultPath: defaultName,
-      filters: [{ name: 'Pixel Studio project', extensions: ['pxstudio'] }],
+      filters: [{ name: k.label, extensions: [k.ext] }],
     });
     if (r.canceled || !r.filePath) return null;
     target = r.filePath;
   }
   fs.writeFileSync(target, zlib.gzipSync(Buffer.from(json, 'utf8')));
-  return { filePath: target, recent: addRecent(target) };
+  return { filePath: target, recent: addRecent(kind, target) };
 });
 
 ipcMain.handle('project:open', async (_e, opts) => {
+  const kind = (opts && opts.kind) || 'pixel';
+  const k = KINDS[kind];
   let fp = opts && opts.filePath;
   if (!fp) {
     const r = await dialog.showOpenDialog(win, {
-      title: 'Import project',
+      title: kind === 'star' ? 'Import board' : 'Import project',
       properties: ['openFile'],
-      filters: [{ name: 'Pixel Studio project', extensions: ['pxstudio'] }],
+      filters: [{ name: k.label, extensions: [k.ext] }],
     });
     if (r.canceled || !r.filePaths[0]) return null;
     fp = r.filePaths[0];
   }
   if (!fs.existsSync(fp)) return { error: 'File not found: ' + fp };
   try {
-    const raw = fs.readFileSync(fp);
-    const json = zlib.gunzipSync(raw).toString('utf8');
-    return { filePath: fp, json, recent: addRecent(fp) };
+    const json = zlib.gunzipSync(fs.readFileSync(fp)).toString('utf8');
+    return { filePath: fp, json, recent: addRecent(kind, fp) };
   } catch (err) {
-    return { error: 'Could not read this project file (' + err.message + ')' };
+    return { error: 'Could not read this file (' + err.message + ')' };
   }
 });
 
-ipcMain.handle('recent:remove', (_e, fp) => {
+ipcMain.handle('file:exists', (_e, fp) => fs.existsSync(fp));
+
+ipcMain.handle('recent:remove', (_e, fp, kind = 'pixel') => {
   const s = readSettings();
-  s.recent = s.recent.filter((p) => p !== fp);
+  const key = KINDS[kind].list;
+  s[key] = (s[key] || []).filter((p) => p !== fp);
   writeSettings(s);
-  return s.recent;
+  return s[key];
 });
 
 // ---------- backgrounds ----------

@@ -8,6 +8,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 const crypto = require('crypto');
+const os = require('os');
 
 let win = null;
 let allowClose = false;
@@ -26,6 +27,7 @@ const DEFAULT_SETTINGS = {
   recentBoards: [],
   reopenLast: true,
   session: null,
+  autoSync: false,
 };
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const bgDir = () => path.join(app.getPath('userData'), 'backgrounds');
@@ -342,6 +344,7 @@ ipcMain.handle('project:save', async (_e, { kind = 'pixel', filePath, defaultNam
     const tmp = target + '.saving';
     fs.writeFileSync(tmp, zipWrite(entries));
     fs.renameSync(tmp, target);
+    return { filePath: target, recent: addRecent(kind, target), mtimeMs: fs.statSync(target).mtimeMs };
   } else {
     fs.writeFileSync(target, zlib.gzipSync(Buffer.from(json, 'utf8')));
   }
@@ -366,7 +369,7 @@ ipcMain.handle('project:open', async (_e, opts) => {
     const buf = fs.readFileSync(fp);
     if (buf[0] === 0x1f && buf[1] === 0x8b) {
       const json = zlib.gunzipSync(buf).toString('utf8');
-      const res = { filePath: fp, json, recent: addRecent(kind, fp) };
+      const res = { filePath: fp, json, recent: addRecent(kind, fp), mtimeMs: fs.statSync(fp).mtimeMs };
       if (kind === 'star') { const id = crypto.randomBytes(10).toString('hex'); Object.assign(res, { mediaId: id, mediaBase: mediaBase(id) }); }
       return res;
     }
@@ -378,7 +381,7 @@ ipcMain.handle('project:open', async (_e, opts) => {
         if (name.startsWith('media/')) fs.writeFileSync(path.join(dir, path.basename(name)), data);
       }
       const json = (files.get('board.json') || Buffer.from('')).toString('utf8');
-      return { filePath: fp, json, mediaId: id, mediaBase: mediaBase(id), recent: addRecent(kind, fp) };
+      return { filePath: fp, json, mediaId: id, mediaBase: mediaBase(id), recent: addRecent(kind, fp), mtimeMs: fs.statSync(fp).mtimeMs };
     }
     return { error: 'This file is not a ' + k.label };
   } catch (err) {
@@ -387,6 +390,30 @@ ipcMain.handle('project:open', async (_e, opts) => {
 });
 
 ipcMain.handle('file:exists', (_e, fp) => fs.existsSync(fp));
+
+// ---------- shared-folder sync helpers (Starboard) ----------
+// The board file lives in a shared folder; these only look at that file and a small
+// "<file>.lock" note that says which PC has it open. No ports, no servers.
+ipcMain.handle('sync:stat', (_e, fp) => {
+  try { const st = fs.statSync(fp); return { ok: true, mtimeMs: st.mtimeMs, size: st.size }; } catch { return { ok: false }; }
+});
+ipcMain.handle('sync:lock', (_e, { filePath, on }) => {
+  const lf = filePath + '.lock';
+  try {
+    if (on) fs.writeFileSync(lf, JSON.stringify({ pc: os.hostname(), at: Date.now() }));
+    else {
+      const d = JSON.parse(fs.readFileSync(lf, 'utf8'));
+      if (d.pc === os.hostname()) fs.unlinkSync(lf);
+    }
+    return true;
+  } catch { return false; }
+});
+ipcMain.handle('sync:readLock', (_e, filePath) => {
+  try {
+    const d = JSON.parse(fs.readFileSync(filePath + '.lock', 'utf8'));
+    return { pc: d.pc, at: d.at, mine: d.pc === os.hostname() };
+  } catch { return null; }
+});
 
 ipcMain.handle('recent:remove', (_e, fp, kind = 'pixel') => {
   const s = readSettings();

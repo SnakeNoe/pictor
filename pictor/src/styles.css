@@ -229,3 +229,10 @@ input[type=range] { accent-color: var(--accent); }
 .reopen-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(12, 12, 18, .55); color: #e5e4ee; font-size: 12px; cursor: pointer; backdrop-filter: blur(8px); }
 .reopen-opt input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 .sb .reopen-opt { background: var(--sb-panel); color: var(--sb-panel-text); }
+
+/* shared-folder sync status: outline circle */
+.sync-dot { width: 16px; height: 16px; padding: 0; margin-left: 2px; border-radius: 50%; border: 2.5px solid #8d8c9c; background: transparent; cursor: pointer; }
+.sync-dot.ok { border-color: #2fa36b; }
+.sync-dot.changed { border-color: #f2c14e; }
+.sync-dot.offline { border-color: #8d8c9c; border-style: dashed; }
+.sync-dot:hover { box-shadow: 0 0 0 4px rgba(255, 255, 255, .08); }

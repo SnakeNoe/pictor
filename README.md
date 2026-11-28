@@ -1,4 +1,4 @@
-# Pictor (v0.3.2)
+# Pictor (v0.4.0)
 
 Creative desktop app for Windows, built with Electron. It has two modules:
 
@@ -11,6 +11,7 @@ Creative desktop app for Windows, built with Electron. It has two modules:
 
 ## Versions
 
+- **0.4.0**: hidden shared-folder sync for Starboard (Ctrl+Alt+Shift+S): reloads boards saved on another PC, protects newer work from being overwritten, warns when a board is open on another PC, and shows a status circle next to Autosave.
 - **0.3.2**: the installer, uninstaller and installer header use the new Pictor icon; `build-installer.bat` deletes the old `dist` folder before building.
 - **0.3.1**: new boards start blank by default (Enter); Ctrl + mouse wheel jumps between Universe, Galaxy, Solar System and Planet; optional reopening of your saved projects and boards on start.
 - **0.3.0**: Starboard content (images, video, audio, voice notes, checklists, links), Pixel Studio ↔ Starboard image exchange, templates, layouts, map export, new app icon. `.starboard` files now pack their media inside (older boards still open).
@@ -32,7 +33,7 @@ npm.cmd start
 npm.cmd run dist
 ```
 
-The installer is written to `dist\Pictor Setup 0.3.2.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**. If Windows keeps showing an old icon, it is its icon cache: run `ie4uinit.exe -show` or restart.
+The installer is written to `dist\Pictor Setup 0.4.0.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**. If Windows keeps showing an old icon, it is its icon cache: run `ie4uinit.exe -show` or restart.
 
 ## Where things are stored
 
@@ -41,9 +42,27 @@ The installer is written to `dist\Pictor Setup 0.3.2.exe`. Windows SmartScreen m
 - If **Reopen my projects on start** is checked (bottom of the side panel), Pictor remembers only the locations of the files you had open and opens them again next time.
 - While a board is open, its media lives in a working folder inside `%APPDATA%\Pictor\media`, cleared each time the app starts.
 
+## Working on two PCs (Starboard, optional)
+
+Pictor can work on a board saved in a **shared network folder** on your home network. Nothing is sent over the internet and no ports are opened on the router.
+
+1. On the PC that keeps the boards (PC1): right-click a folder → **Properties → Sharing → Share**, add your Windows account, give it *Read/Write*. Make sure that network is set to **Private** in Windows settings.
+2. Save or move your `.starboard` boards into that folder.
+3. On the other PC (PC2): open the board from `\\PC1-NAME\FolderName` (Import board, or type the path in the file dialog). It then shows in Recent boards.
+4. On both PCs press **Ctrl+Alt+Shift+S** and turn on **Auto-sync Starboard boards** (off by default).
+
+With auto-sync on:
+
+- A circle next to Autosave shows the state: **green** up to date, **yellow** saved on the other PC while you have unsaved changes (click to choose which version to keep), **grey dashed** the shared folder is not reachable (PC1 is off).
+- If the board was saved on the other PC and you have no unsaved changes here, it reloads by itself.
+- Before saving, Pictor checks that nobody saved a newer version; if so, it asks instead of overwriting.
+- While a board is open, a small `<board>.starboard.lock` note says which PC has it, so the other PC warns you before editing at the same time.
+
+The board lives only on PC1: when PC1 is off, PC2 cannot open or save it there (use Save board to keep a copy elsewhere).
+
 ## Shortcuts
 
-**Everywhere**: Ctrl+S save · Ctrl+Z / Ctrl+Y undo / redo
+**Everywhere**: Ctrl+S save · Ctrl+Z / Ctrl+Y undo / redo · Ctrl+Alt+Shift+S shared-folder sync menu
 
 **Pixel Studio**: Ctrl+V new project from the clipboard image · Ctrl+A select all · V W M B E F tools · G grid · Space+drag or middle mouse to pan · wheel to zoom · Alt+click picks a color · Delete erases the selection · Esc clears it
 

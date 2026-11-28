@@ -312,6 +312,7 @@
   const sec = $('#starboard');
   function theme() { const b = board(); return b ? b.data.theme : 'galaxy'; }
   function renderTitle() {
+    renderSyncDot();
     if (!PS.app || PS.app.module !== 'star') return;
     const b = board();
     $('#projTitle').textContent = b ? `— ${b.name}${b.dirty ? ' •' : ''}` : '';
@@ -855,12 +856,21 @@
     b.data.trash.forEach((t) => scan(t.ideas));
     return out;
   }
-  async function saveBoard(b, { silent = false } = {}) {
+  async function saveBoard(b, { silent = false, force = false } = {}) {
     if (!b) { toast('There is no board to save yet'); return false; }
     clearTimeout(b.saveTimer);
+    if (!force) {
+      const chk = await sharedSaveCheck(b);
+      if (chk === false) return false;
+      if (chk === 'conflict') { if (silent) { toast(`“${b.name}” was saved on another PC. Click the yellow circle to decide.`, 6000); return false; } return resolveConflict(b); }
+    }
     const r = await api.saveProject({ kind: 'star', filePath: b.filePath, defaultName: b.name + '.starboard', json: JSON.stringify(serialize(b)), mediaId: b.media && b.media.id, media: mediaFiles(b) });
     if (!r) return false;
+    const wasPath = b.filePath;
     b.filePath = r.filePath; b.name = baseName(r.filePath); b.dirty = false;
+    b.diskMtime = r.mtimeMs || null; b.syncState = 'ok';
+    if (syncOn() && wasPath !== b.filePath) api.syncLock({ filePath: b.filePath, on: true });
+    renderSyncDot();
     settings.recentBoards = r.recent;
     st.exists[r.filePath] = true;
     renderTitle(); renderBoards();
@@ -878,7 +888,9 @@
       return;
     }
     settings.recentBoards = r.recent;
-    const existing = st.boards.findIndex((b) => b.filePath === r.filePath);
+    const existingIdx = st.boards.findIndex((b) => b.filePath === r.filePath);
+    if (existingIdx < 0 && !(await lockCheckOnOpen(r.filePath))) return;
+    const existing = existingIdx;
     if (existing >= 0) { st.active = existing; if (st.level === 'universe') st.level = 'galaxy'; renderAll(); return; }
     let d = null;
     try { d = JSON.parse(r.json); } catch { d = null; }
@@ -886,6 +898,8 @@
     const b = makeBoard(baseName(r.filePath));
     b.filePath = r.filePath; b.dirty = false; b.cam = d.view || null; b.sel = d.sel || 'r';
     b.media = { id: r.mediaId, base: r.mediaBase };
+    b.diskMtime = r.mtimeMs || null;
+    if (syncOn()) api.syncLock({ filePath: b.filePath, on: true });
     Object.assign(b.data, { theme: THEMES[d.theme] ? d.theme : 'galaxy', nid: d.nid || 1, ideas: d.ideas, strings: d.strings || [], trash: d.trash || [] });
     if (!b.data.ideas.some((i) => i.id === 'r')) b.data.ideas.unshift({ id: 'r', title: b.name, text: '', tag: 'none', status: 'idea', parents: [], x: 0, y: 0, collapsed: false });
     if (!byId(b)[b.sel]) b.sel = 'r';
@@ -902,6 +916,7 @@
       if (v === 'save' && !(await saveBoard(b))) return;
     }
     clearTimeout(b.saveTimer);
+    if (b.filePath) api.syncLock({ filePath: b.filePath, on: false });
     st.boards.splice(i, 1);
     if (i < st.active) st.active--;
     else if (i === st.active) st.active = Math.min(i, st.boards.length - 1);
@@ -1602,6 +1617,108 @@
     $('#sbInsp').addEventListener('click', (e) => { if (e.target.closest('#sbiNewLoose')) addLoose(); });
   }
 
+  // ================= shared-folder sync (hidden option, Ctrl+Alt+Shift+S) =================
+  // A board saved in a shared folder can be opened from both PCs. With auto-sync on,
+  // Pictor notices when the file was saved from the other PC, reloads it, protects you
+  // from overwriting newer work, and leaves a small lock note while the board is open.
+  const LOCK_FRESH_MS = 2 * 60 * 1000;
+  let syncTicks = 0;
+  const syncOn = () => settings && settings.autoSync === true;
+  function renderSyncDot() {
+    const dot = $('#syncDot');
+    const b = board();
+    const show = syncOn() && PS.app && PS.app.module === 'star' && b && b.filePath;
+    dot.classList.toggle('hidden', !show);
+    if (!show) return;
+    const stt = b.syncState || 'ok';
+    dot.className = 'sync-dot no-drag ' + stt;
+    dot.title = stt === 'ok' ? 'Shared board up to date · click to check now'
+      : stt === 'changed' ? 'Saved on another PC while you have unsaved changes here · click to decide'
+        : 'The shared folder is not reachable (is the other PC on?) · click to retry';
+  }
+  async function reloadBoard(b, why) {
+    const r = await api.openProject({ kind: 'star', filePath: b.filePath });
+    if (!r || r.error) { b.syncState = 'offline'; renderSyncDot(); return false; }
+    let d = null;
+    try { d = JSON.parse(r.json); } catch { d = null; }
+    if (!d || !Array.isArray(d.ideas)) return false;
+    Object.assign(b.data, { theme: THEMES[d.theme] ? d.theme : 'galaxy', nid: d.nid || 1, ideas: d.ideas, strings: d.strings || [], trash: d.trash || [] });
+    b.media = { id: r.mediaId, base: r.mediaBase };
+    b.diskMtime = r.mtimeMs;
+    b.dirty = false; b.undo = []; b.redo = []; b.syncState = 'ok';
+    if (!byId(b)[b.sel]) b.sel = 'r';
+    if (board() === b) renderAll(); else renderBoards();
+    renderSyncDot();
+    if (why) toast(why);
+    return true;
+  }
+  async function resolveConflict(b) {
+    const v = await modal({
+      title: `“${b.name}” was saved on another PC`,
+      html: '<div class="small" style="line-height:1.5">The shared file is newer than the one you opened, and you also have unsaved changes here. Choose which version to keep.</div>',
+      buttons: [{ label: 'Decide later', value: null }, { label: 'Save mine as a copy', value: 'copy' }, { label: 'Keep mine (overwrite)', value: 'mine' }, { label: 'Load theirs', value: 'theirs', primary: true }],
+    });
+    if (v === 'theirs') return reloadBoard(b, 'Loaded the version saved on the other PC');
+    if (v === 'mine') { b.diskMtime = null; return saveBoard(b, { force: true }); }
+    if (v === 'copy') {
+      const keep = b.filePath; b.filePath = null;
+      const ok = await saveBoard(b, { force: true });
+      if (!ok) b.filePath = keep;
+      return ok;
+    }
+    return false;
+  }
+  async function syncTick() {
+    if (!syncOn()) return;
+    syncTicks++;
+    for (const b of st.boards) {
+      if (!b.filePath) continue;
+      const s = await api.syncStat(b.filePath);
+      if (!s.ok) { b.syncState = 'offline'; continue; }
+      if (syncTicks % 8 === 0) api.syncLock({ filePath: b.filePath, on: true });
+      if (b.diskMtime && s.mtimeMs > b.diskMtime + 1) {
+        if (!b.dirty) await reloadBoard(b, `“${b.name}” was updated from another PC`);
+        else if (b.syncState !== 'changed') { b.syncState = 'changed'; toast(`“${b.name}” was saved on another PC. Click the yellow circle to decide.`, 6000); }
+      } else if (b.syncState === 'offline') b.syncState = 'ok';
+    }
+    renderSyncDot();
+  }
+  async function checkNow() {
+    const b = board(); if (!b || !b.filePath) return;
+    if (b.syncState === 'changed') { await resolveConflict(b); return; }
+    await syncTick();
+    if (b.syncState === 'ok') toast('The shared board is up to date');
+    if (b.syncState === 'offline') toast('The shared folder is not reachable. Is the other PC on?');
+  }
+  // Before saving over a shared file, make sure nobody saved it in the meantime.
+  async function sharedSaveCheck(b) {
+    if (!syncOn() || !b.filePath || !b.diskMtime) return true;
+    const s = await api.syncStat(b.filePath);
+    if (!s.ok) { b.syncState = 'offline'; renderSyncDot(); toast('The shared folder is not reachable, so the board was not saved there. Use Save board to choose another place.', 7000); return false; }
+    if (s.mtimeMs > b.diskMtime + 1) { b.syncState = 'changed'; renderSyncDot(); return 'conflict'; }
+    return true;
+  }
+  async function lockCheckOnOpen(fp) {
+    if (!syncOn()) return true;
+    const l = await api.syncReadLock(fp);
+    if (l && !l.mine && Date.now() - l.at < LOCK_FRESH_MS) {
+      const v = await modal({
+        title: 'This board is open on another PC',
+        html: `<div class="small" style="line-height:1.5">“${esc(baseName(fp))}” is open on <b>${esc(l.pc)}</b>. If you edit it here too, one of the two versions will have to win when you save.</div>`,
+        buttons: [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }],
+      });
+      return !!v;
+    }
+    return true;
+  }
+  async function releaseLocks() {
+    await Promise.all(st.boards.filter((b) => b.filePath).map((b) => api.syncLock({ filePath: b.filePath, on: false })));
+  }
+  async function syncSettingChanged() {
+    for (const b of st.boards) if (b.filePath) await api.syncLock({ filePath: b.filePath, on: syncOn() });
+    renderSyncDot();
+  }
+
   function init(s) {
     settings = s;
     settings.recentBoards = settings.recentBoards || [];
@@ -1609,12 +1726,15 @@
     buildStars();
     bind();
     bindExtras();
+    $('#syncDot').addEventListener('click', checkNow);
+    setInterval(syncTick, 4000);
     renderAll();
   }
   function activate() { renderAll(); if (board() && st.level === 'solar') applyCam(false); }
 
   PS.star = {
     init, activate, onKey, onPaste, openBoard, saveBoard, renderTitle, onDropFiles, receiveImage, newBoard,
+    releaseLocks, syncSettingChanged, renderSyncDot,
     openPaths: () => st.boards.filter((b) => b.filePath).map((b) => b.filePath),
     activePath: () => (board() && board().filePath) || null,
     selectPath: (fp) => { const i = st.boards.findIndex((b) => b.filePath === fp); if (i >= 0) { st.active = i; renderAll(); } },

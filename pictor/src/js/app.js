@@ -16,7 +16,7 @@
       api.setSettings({
         autosave: settings.autosave, background: settings.background, dim: settings.dim,
         surface: settings.surface, history: settings.history, favorites: settings.favorites,
-        reopenLast: settings.reopenLast !== false,
+        reopenLast: settings.reopenLast !== false, autoSync: settings.autoSync === true,
       });
     }, 400);
   };
@@ -82,6 +82,7 @@
     document.title = pix ? 'Pictor · Pixel Studio' : 'Pictor · Starboard';
     PS.closePopovers(null);
     if (pix) PS.pixel.renderTitle(); else { $('#projTitle').textContent = ''; PS.star.activate(); PS.star.renderTitle(); }
+    PS.star.renderSyncDot();
   }
 
   // ---------- autosave switch ----------
@@ -128,6 +129,21 @@
     });
   }
 
+  // ---------- hidden menu: shared-folder auto-sync (Ctrl+Alt+Shift+S) ----------
+  function openSyncMenu() {
+    modal({
+      title: 'Shared folder sync',
+      html: `<label class="check-row"><input type="checkbox" id="autoSyncToggle" ${settings.autoSync ? 'checked' : ''}>
+        <span><b>Auto-sync Starboard boards</b><br><span class="small muted">For boards saved in a shared network folder: reloads them when they are saved on the other PC, stops you from overwriting newer work, and warns when a board is open on the other PC.</span></span></label>`,
+      buttons: [{ label: 'Done', value: true, primary: true }],
+      onOpen: (el) => el.querySelector('#autoSyncToggle').addEventListener('change', (e) => {
+        settings.autoSync = e.target.checked;
+        PS.persist();
+        PS.star.syncSettingChanged();
+      }),
+    });
+  }
+
   // ---------- closing with unsaved work ----------
   let closing = false;
   async function onCloseRequest() {
@@ -135,7 +151,7 @@
     closing = true;
     try {
       const dirty = [...PS.pixel.dirtyProjects().map((p) => ({ kind: 'pixel', p, name: p.name })), ...PS.star.dirtyBoards().map((p) => ({ kind: 'star', p, name: p.name }))];
-      if (!dirty.length) { await saveSession(); api.confirmClose(); return; }
+      if (!dirty.length) { await saveSession(); await PS.star.releaseLocks(); api.confirmClose(); return; }
       const v = await modal({
         title: dirty.length === 1 ? `Save changes to “${dirty[0].name}”?` : `Save changes to ${dirty.length} projects?`,
         html: '<div class="small">Your changes will be lost if you don\'t save them.</div>',
@@ -149,6 +165,7 @@
         }
       }
       await saveSession();
+      await PS.star.releaseLocks();
       api.confirmClose();
     } finally {
       closing = false;
@@ -209,6 +226,7 @@
     settings.history = settings.history || [];
     settings.favorites = settings.favorites || [];
     settings.recentBoards = settings.recentBoards || [];
+    settings.autoSync = settings.autoSync === true;
     backgrounds = await api.listBackgrounds();
     applyLook();
     renderBgGrid();
@@ -225,6 +243,7 @@
     bindPasteDrop();
     document.addEventListener('keydown', (e) => {
       if ($('#modalRoot').children.length) return;
+      if (e.ctrlKey && e.altKey && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); openSyncMenu(); return; }
       if (app.module === 'pixel') PS.pixel.onKey(e); else PS.star.onKey(e);
     });
     document.addEventListener('keyup', (e) => PS.pixel.onKeyUp(e));

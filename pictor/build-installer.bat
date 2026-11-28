@@ -31,10 +31,13 @@ if not exist "node_modules\electron\dist\electron.exe" (
 echo.
 echo Building the installer...
 echo.
+rem Start clean so an old installer (and its old icon) never stays behind.
+if exist "%~dp0dist" rmdir /s /q "%~dp0dist"
 call "%NPM%" run dist
 if errorlevel 1 goto failbuild
 echo.
 echo Done. The installer is in the "dist" folder.
+echo If Windows still shows the old icon, run: ie4uinit.exe -show
 start "" "%~dp0dist"
 goto end
 

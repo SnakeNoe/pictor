@@ -24,6 +24,8 @@ const DEFAULT_SETTINGS = {
   favorites: [],
   recent: [],
   recentBoards: [],
+  reopenLast: true,
+  session: null,
 };
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const bgDir = () => path.join(app.getPath('userData'), 'backgrounds');

@@ -225,3 +225,7 @@ input[type=range] { accent-color: var(--accent); }
 .autosave-pill input:checked + .track .knob { transform: translateX(14px); background: #ffffff; }
 .autosave-pill input:checked ~ .lbl { color: #9fe0bd; }
 .autosave-pill input:focus-visible + .track { outline: 2px solid #ffb39e; outline-offset: 2px; }
+
+.reopen-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(12, 12, 18, .55); color: #e5e4ee; font-size: 12px; cursor: pointer; backdrop-filter: blur(8px); }
+.reopen-opt input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
+.sb .reopen-opt { background: var(--sb-panel); color: var(--sb-panel-text); }

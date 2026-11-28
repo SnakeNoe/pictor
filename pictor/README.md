@@ -1,4 +1,4 @@
-# Pictor (v0.3.0)
+# Pictor (v0.3.2)
 
 Creative desktop app for Windows, built with Electron. It has two modules:
 
@@ -11,6 +11,8 @@ Creative desktop app for Windows, built with Electron. It has two modules:
 
 ## Versions
 
+- **0.3.2**: the installer, uninstaller and installer header use the new Pictor icon; `build-installer.bat` deletes the old `dist` folder before building.
+- **0.3.1**: new boards start blank by default (Enter); Ctrl + mouse wheel jumps between Universe, Galaxy, Solar System and Planet; optional reopening of your saved projects and boards on start.
 - **0.3.0**: Starboard content (images, video, audio, voice notes, checklists, links), Pixel Studio ↔ Starboard image exchange, templates, layouts, map export, new app icon. `.starboard` files now pack their media inside (older boards still open).
 - **0.2.0**: renamed to Pictor; Starboard first build; autosave switch in the title bar; selection clears when switching to a painting tool.
 - **0.1.1**: archived Pixel Studio build (see the `v0.1.1` tag).
@@ -30,12 +32,13 @@ npm.cmd start
 npm.cmd run dist
 ```
 
-The installer is written to `dist\Pictor Setup 0.3.0.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**.
+The installer is written to `dist\Pictor Setup 0.3.2.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**. If Windows keeps showing an old icon, it is its icon cache: run `ie4uinit.exe -show` or restart.
 
 ## Where things are stored
 
 - App settings, history, favorites and custom backgrounds: `%APPDATA%\Pictor\`
 - Projects and boards: wherever you save them. `.pxstudio` is one compressed file; `.starboard` is one file that packs the board and all its images, videos and audio.
+- If **Reopen my projects on start** is checked (bottom of the side panel), Pictor remembers only the locations of the files you had open and opens them again next time.
 - While a board is open, its media lives in a working folder inside `%APPDATA%\Pictor\media`, cleared each time the app starts.
 
 ## Shortcuts
@@ -44,7 +47,7 @@ The installer is written to `dist\Pictor Setup 0.3.0.exe`. Windows SmartScreen m
 
 **Pixel Studio**: Ctrl+V new project from the clipboard image · Ctrl+A select all · V W M B E F tools · G grid · Space+drag or middle mouse to pan · wheel to zoom · Alt+click picks a color · Delete erases the selection · Esc clears it
 
-**Starboard**: Ctrl+N new board · Ctrl+F search · Ctrl+V pastes text or images into the selected idea or as a new idea · Esc or a click on empty space deselects · F2 rename · Delete moves the idea to the trash · Esc leaves Planet view · wheel zooms (past the limits it changes level) · drag empty space to pan · drag an idea to move it with its branch (Shift moves it alone) · drag the dot under an idea to connect it or create a child
+**Starboard**: Ctrl+N new board · Ctrl+F search · Ctrl+V pastes text or images into the selected idea or as a new idea · Esc or a click on empty space deselects · F2 rename · Delete moves the idea to the trash · Esc leaves Planet view · wheel zooms (past the limits it changes level) · Ctrl + wheel jumps one level · drag empty space to pan · drag an idea to move it with its branch (Shift moves it alone) · drag the dot under an idea to connect it or create a child
 
 ## Project layout
 

@@ -699,8 +699,8 @@
     if (!tpl) {
       tpl = await modal({
         title: 'New board',
-        html: '<div class="small" style="line-height:1.5">Choose how to start. You can change the theme later.<br><b>Mind map</b> · ideas around a goal &nbsp; <b>Detective board</b> · corkboard and red string<br><b>Storyboard</b> · scenes in order &nbsp; <b>Moodboard</b> · colors, textures, references</div>',
-        buttons: [{ label: 'Cancel', value: null }, { label: 'Blank', value: 'blank' }, { label: 'Mind map', value: 'mind' }, { label: 'Detective board', value: 'detective' }, { label: 'Storyboard', value: 'story' }, { label: 'Moodboard', value: 'mood', primary: true }],
+        html: '<div class="small" style="line-height:1.5">Choose how to start: Blank (the default, Enter) or a template. You can change the theme later.<br><b>Mind map</b> · ideas around a goal &nbsp; <b>Detective board</b> · corkboard and red string<br><b>Storyboard</b> · scenes in order &nbsp; <b>Moodboard</b> · colors, textures, references</div>',
+        buttons: [{ label: 'Cancel', value: null }, { label: 'Mind map', value: 'mind' }, { label: 'Detective board', value: 'detective' }, { label: 'Storyboard', value: 'story' }, { label: 'Moodboard', value: 'mood' }, { label: 'Blank', value: 'blank', primary: true }],
       });
       if (!tpl) return null;
     }
@@ -1024,12 +1024,25 @@
   let wheelAcc = 0, wheelAt = 0;
   main.addEventListener('wheel', (e) => {
     const b = board();
-    if (st.level === 'planet') {
-      if (e.ctrlKey && e.deltaY > 0) { e.preventDefault(); setLevel('solar', { center: b.sel }); }
+    const now = Date.now();
+    // Ctrl + wheel always jumps one level: Universe ↔ Galaxy ↔ Solar System ↔ Planet.
+    if (e.ctrlKey) {
+      e.preventDefault();
+      if (now - wheelAt < 350) return;
+      wheelAt = now;
+      const dir = e.deltaY < 0 ? 1 : -1;
+      if (!b) { if (dir < 0) setLevel('universe'); return; }
+      if (st.level === 'solar' && dir > 0) {
+        const under = cardUnder(e);
+        if (under) b.sel = under; else if (!b.sel) b.sel = 'r';
+        setLevel('planet');
+      } else if (st.level === 'galaxy' && dir > 0) { cam().s = 0.8; setLevel('solar', { center: b.sel || 'r' }); }
+      else if (st.level === 'planet' && dir < 0) setLevel('solar', { center: b.sel });
+      else stepLevel(dir);
       return;
     }
+    if (st.level === 'planet') return;
     e.preventDefault();
-    const now = Date.now();
     if (st.level === 'solar' && b) {
       const c = cam(); const r = main.getBoundingClientRect();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
@@ -1602,6 +1615,9 @@
 
   PS.star = {
     init, activate, onKey, onPaste, openBoard, saveBoard, renderTitle, onDropFiles, receiveImage, newBoard,
+    openPaths: () => st.boards.filter((b) => b.filePath).map((b) => b.filePath),
+    activePath: () => (board() && board().filePath) || null,
+    selectPath: (fp) => { const i = st.boards.findIndex((b) => b.filePath === fp); if (i >= 0) { st.active = i; renderAll(); } },
     dirtyBoards: () => st.boards.filter((b) => b.dirty && (b.filePath || b.data.ideas.length > 1 || b.data.ideas[0].text)),
     _st: st,
   };

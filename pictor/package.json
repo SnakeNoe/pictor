@@ -1,7 +1,7 @@
 {
   "name": "pictor",
   "productName": "Pictor",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Pictor: Pixel Studio (pixel art and colors) and Starboard (idea maps).",
   "main": "main.js",
   "author": "Pictor",
@@ -35,7 +35,8 @@
       "preload.js",
       "src/**/*",
       "assets/**/*",
-      "build/*.png"
+      "build/*.png",
+      "build/*.ico"
     ],
     "fileAssociations": [
       {
@@ -60,7 +61,10 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Pictor"
+      "shortcutName": "Pictor",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
     }
   }
 }

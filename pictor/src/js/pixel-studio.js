@@ -993,5 +993,8 @@
     init, onKey, onKeyUp, newFromDataURL, openProject, saveProject, renderTitle,
     dirtyProjects: () => st.projects.filter((p) => p.dirty && (p.filePath || p.px.some(Boolean))),
     hasProjects: () => st.projects.length > 0,
+    openPaths: () => st.projects.filter((p) => p.filePath).map((p) => p.filePath),
+    activePath: () => (proj() && proj().filePath) || null,
+    selectPath: (fp) => { const i = st.projects.findIndex((p) => p.filePath === fp); if (i >= 0) switchTo(i); },
   };
 })();

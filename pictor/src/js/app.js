@@ -16,6 +16,7 @@
       api.setSettings({
         autosave: settings.autosave, background: settings.background, dim: settings.dim,
         surface: settings.surface, history: settings.history, favorites: settings.favorites,
+        reopenLast: settings.reopenLast !== false,
       });
     }, 400);
   };
@@ -94,6 +95,39 @@
     });
   }
 
+  // ---------- reopen projects on start ----------
+  // Only file locations are kept in the app settings; the projects stay where the user saved them.
+  function saveSession() {
+    const session = {
+      module: app.module,
+      pixel: PS.pixel.openPaths(), pixelActive: PS.pixel.activePath(),
+      star: PS.star.openPaths(), starActive: PS.star.activePath(),
+    };
+    settings.session = session;
+    return api.setSettings({ session });
+  }
+  PS.saveSession = saveSession;
+  async function restoreSession() {
+    const s = settings.session;
+    if (settings.reopenLast === false || !s) return;
+    for (const fp of s.pixel || []) if (await api.fileExists(fp)) await PS.pixel.openProject(fp);
+    for (const fp of s.star || []) if (await api.fileExists(fp)) await PS.star.openBoard(fp);
+    if (s.pixelActive) PS.pixel.selectPath(s.pixelActive);
+    if (s.starActive) PS.star.selectPath(s.starActive);
+    if (s.module === 'star') setModule('star');
+  }
+  function bindReopen() {
+    $$('[data-reopen]').forEach((c) => {
+      c.checked = settings.reopenLast !== false;
+      c.addEventListener('change', () => {
+        settings.reopenLast = c.checked;
+        $$('[data-reopen]').forEach((o) => { o.checked = c.checked; });
+        PS.persist();
+        toast(c.checked ? 'Pictor will reopen your saved projects next time' : 'Pictor will start empty next time');
+      });
+    });
+  }
+
   // ---------- closing with unsaved work ----------
   let closing = false;
   async function onCloseRequest() {
@@ -101,7 +135,7 @@
     closing = true;
     try {
       const dirty = [...PS.pixel.dirtyProjects().map((p) => ({ kind: 'pixel', p, name: p.name })), ...PS.star.dirtyBoards().map((p) => ({ kind: 'star', p, name: p.name }))];
-      if (!dirty.length) { api.confirmClose(); return; }
+      if (!dirty.length) { await saveSession(); api.confirmClose(); return; }
       const v = await modal({
         title: dirty.length === 1 ? `Save changes to “${dirty[0].name}”?` : `Save changes to ${dirty.length} projects?`,
         html: '<div class="small">Your changes will be lost if you don\'t save them.</div>',
@@ -114,6 +148,7 @@
           if (!ok) return;
         }
       }
+      await saveSession();
       api.confirmClose();
     } finally {
       closing = false;
@@ -183,6 +218,9 @@
     PS.star.init(settings);
     $('#switchBtn').addEventListener('click', () => setModule(app.module === 'pixel' ? 'star' : 'pixel'));
     bindAutosave();
+    bindReopen();
+    // Ctrl + wheel must never zoom the whole window.
+    window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
     api.onCloseRequest(onCloseRequest);
     bindPasteDrop();
     document.addEventListener('keydown', (e) => {
@@ -191,6 +229,7 @@
     });
     document.addEventListener('keyup', (e) => PS.pixel.onKeyUp(e));
     api.onOpenPath((p) => openPath(p));
+    await restoreSession();
     const pending = await api.pendingOpen();
     if (pending) openPath(pending);
   }

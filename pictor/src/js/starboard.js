@@ -18,7 +18,7 @@
     sketch: ['Sketchbook', 'Wobbly pencil lines, hand-drawn everything'],
   };
 
-  const st = { boards: [], active: -1, level: 'solar', exists: {} };
+  const st = { boards: [], active: -1, level: 'solar', exists: {}, light: null };
   let settings = null;
   let uid = 1;
   const board = () => st.boards[st.active] || null;
@@ -36,9 +36,17 @@
       id: uid++, name, filePath: null, dirty: true, undo: [], redo: [], sel: 'r', cam: null, saveTimer: null, media: null,
       data: {
         app: 'Starboard', version: 1, theme: 'galaxy', nid: 1, strings: [], trash: [],
-        ideas: [{ id: 'r', title: name, text: '', tag: 'none', status: 'idea', parents: [], x: 0, y: 0, collapsed: false }],
+        ideas: [{ id: 'r', title: name, text: '', tag: 'none', status: 'idea', parents: [], x: 0, y: 0, collapsed: false, blocks: [] }],
       },
     };
+  }
+  // True when the board holds anything the user would not want to lose.
+  function hasContent(b) {
+    const ideas = b.data.ideas;
+    if (ideas.length > 1) return true;
+    if ((b.data.strings || []).length || (b.data.trash || []).length) return true;
+    const r = ideas[0];
+    return !!(r && (r.text || (r.blocks || []).length));
   }
   function newIdea(b, o) {
     const id = 'i' + b.data.nid++;
@@ -361,6 +369,8 @@
     if (st.level === 'planet') renderPlanet();
     renderCrumbs();
     if (li >= 2) renderInspector();
+    if (st.level !== 'planet' && st.light) st.light = null;
+    renderLight();
   }
 
   function renderZoom() {
@@ -390,7 +400,7 @@
       const rot = th === 'cork' ? ((h % 5) - 2) * 0.9 : th === 'sketch' ? ((h % 5) - 2) * 0.8 : 0;
       const nb = (i.blocks || []).length;
       const meta = STATUS[i.status] + (kc ? ` · ${kc} ${kc > 1 ? 'children' : 'child'}` : '') + (nb ? ` · ${nb} item${nb > 1 ? 's' : ''}` : '') + (i.parents.length > 1 ? ' · 2 parents' : '') + (i.collapsed ? ' · folded' : '');
-      const img = (i.blocks || []).find((x) => x.k === 'image');
+      const img = firstImage(i);
       html += `<div class="sb-card f${h % 4} ring${h % 4}${i.id === b.sel ? ' sel' : ''}${onPath(i.id) ? ' onpath' : ''}${isLoose(i) ? ' loose' : ''}${img ? ' has-thumb' : ''}" data-id="${i.id}" style="left:${i.x - CW / 2}px;top:${i.y - CH / 2}px;--rot:${rot}deg;animation-delay:-${(h % 60) / 10}s">`
         + (img ? `<img class="sb-thumb" src="${mediaURL(b, img.file)}" alt="">` : '')
         + (th === 'cork' ? `<span class="sb-pin">${pinSVG(PIN[i.tag])}</span>` : '')
@@ -612,18 +622,20 @@
       ...(kids[i.id] || []).map((c) => `<button class="pl-go" data-go="${c}" style="border-color:var(--sb-accent)">↓ ${esc(m[c].title || 'Untitled idea')}</button>`),
     ].join('');
     const blocks = i.blocks || [];
-    $('#sbPlanet').innerHTML = `<article class="sb-planet">
-      <div class="pl-path">${path}</div>
+    const wide = settings.planetWide !== false;
+    $('#sbPlanet').innerHTML = `<article class="sb-planet${wide ? ' wide' : ''}">
+      <div class="pl-head"><div class="pl-path">${path}</div><button class="pl-go" data-plwidth="1" title="How much of the window this idea uses">${wide ? 'Full width' : 'Compact'}</button></div>
       <input class="pl-title" id="plTitle" value="${esc(i.title)}" placeholder="Idea title" aria-label="Idea title">
       <div class="row gap6 wrap"><span class="pl-chip" style="border-color:${TAGS[i.tag][1]}"><span class="dot14" style="background:${TAGS[i.tag][1]}"></span>${TAGS[i.tag][0]}</span><span class="pl-chip">${STATUS[i.status]}</span></div>
-      <textarea class="pl-text" id="plText" placeholder="Write about this idea…" aria-label="Idea text">${esc(i.text)}</textarea>
+      <textarea class="pl-text" id="plText" rows="1" placeholder="Write about this idea…" aria-label="Idea text">${esc(i.text)}</textarea>
       ${blocks.map((blk, n) => blockHTML(b, blk, n, blocks.length)).join('')}
       ${addBarHTML('pl')}
       <div class="pl-nav"><span style="font-size:12px;opacity:.7;margin-right:4px">Go to</span>${nav || '<span style="font-size:12px;opacity:.6">No connected ideas yet</span>'}<span style="flex:1"></span><button class="pl-go" data-back="1">← Back to the map</button></div>
     </article>`;
     autoGrow($('#plText'));
   }
-  function autoGrow(t) { t.style.height = 'auto'; t.style.height = Math.max(180, t.scrollHeight + 4) + 'px'; }
+  // Text starts one line tall and grows with what is written in it.
+  function autoGrow(t, min) { if (!t) return; t.style.height = 'auto'; t.style.height = Math.max(min || 44, t.scrollHeight + 4) + 'px'; }
 
   // ---------- inspector ----------
   function renderInspector() {
@@ -645,7 +657,7 @@
       <label class="lbl" for="sbiTitle">Title</label>
       <input class="fld" id="sbiTitle" value="${esc(i.title)}" placeholder="Every idea needs a title">
       <label class="lbl" for="sbiText">Text</label>
-      <textarea class="fld" id="sbiText" placeholder="Write about this idea…">${esc(i.text)}</textarea>
+      <textarea class="fld" id="sbiText" rows="1" placeholder="Write about this idea…">${esc(i.text)}</textarea>
       <div class="lbl">Content</div>
       ${(i.blocks || []).map((blk, n) => `<div class="row-item"><span class="grow">${esc(blockLabel(blk))}</span><button class="tiny" data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button class="tiny" data-blk-down="${blk.id}" ${n === i.blocks.length - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button class="tiny" data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></div>`).join('') || '<div class="hint">Add images, videos, audio, voice notes, checklists or links. Double-click the idea to see them big.</div>'}
       ${addBarHTML('insp')}
@@ -669,6 +681,7 @@
         <button class="act" id="sbiSibMake">Create sibling</button></div>
       <div class="hint">Drag the dot under an idea onto another idea to connect them, or onto empty space to create a child. Double-click an idea to open it.</div>
       <button class="danger" id="sbiTrash" ${i.id === 'r' ? 'disabled' : ''}>Move to Trash</button>`;
+    autoGrow($('#sbiText'), 34);
   }
 
   // ================= actions =================
@@ -847,11 +860,14 @@
   // ---------- save / open ----------
   function serialize(b) {
     const d = b.data;
-    return { app: 'Starboard', version: 2, theme: d.theme, nid: d.nid, ideas: d.ideas, strings: d.strings, trash: d.trash, sel: b.sel, view: b.cam };
+    return { app: 'Starboard', version: 3, theme: d.theme, nid: d.nid, ideas: d.ideas, strings: d.strings, trash: d.trash, sel: b.sel, view: b.cam };
   }
   function mediaFiles(b) {
     const out = [];
-    const scan = (ideas) => ideas.forEach((i) => (i.blocks || []).forEach((x) => { if (x.file) out.push(x.file); }));
+    const scan = (ideas) => ideas.forEach((i) => (i.blocks || []).forEach((x) => {
+      if (x.file) out.push(x.file);
+      if (x.k === 'gallery') (x.items || []).forEach((it) => { if (it.file) out.push(it.file); });
+    }));
     scan(b.data.ideas);
     b.data.trash.forEach((t) => scan(t.ideas));
     return out;
@@ -901,7 +917,9 @@
     b.diskMtime = r.mtimeMs || null;
     if (syncOn()) api.syncLock({ filePath: b.filePath, on: true });
     Object.assign(b.data, { theme: THEMES[d.theme] ? d.theme : 'galaxy', nid: d.nid || 1, ideas: d.ideas, strings: d.strings || [], trash: d.trash || [] });
-    if (!b.data.ideas.some((i) => i.id === 'r')) b.data.ideas.unshift({ id: 'r', title: b.name, text: '', tag: 'none', status: 'idea', parents: [], x: 0, y: 0, collapsed: false });
+    if (!b.data.ideas.some((i) => i.id === 'r')) b.data.ideas.unshift({ id: 'r', title: b.name, text: '', tag: 'none', status: 'idea', parents: [], x: 0, y: 0, collapsed: false, blocks: [] });
+    migrateBlocks(b.data.ideas);
+    (b.data.trash || []).forEach((t) => migrateBlocks(t.ideas));
     if (!byId(b)[b.sel]) b.sel = 'r';
     st.boards.push(b);
     st.active = st.boards.length - 1;
@@ -1117,7 +1135,7 @@
     i[field] = value;
     markDirty(b);
     const mirror = { title: ['#sbiTitle', '#plTitle'], text: ['#sbiText', '#plText'] }[field] || [];
-    mirror.forEach((sel) => { const el = $(sel); if (el && el !== document.activeElement) el.value = value; });
+    mirror.forEach((sel) => { const el = $(sel); if (el && el !== document.activeElement) { el.value = value; if (el.tagName === 'TEXTAREA') autoGrow(el, sel === '#sbiText' ? 34 : 44); } });
     if (field === 'title') {
       if (i.id === 'r' && !b.filePath) { b.name = value || 'Untitled board'; renderTitle(); renderBoards(); }
       const el = $(`.sb-card[data-id="${i.id}"] .sb-ttl`); if (el) el.textContent = value || 'Untitled idea';
@@ -1196,7 +1214,7 @@
     const insp = $('#sbInsp');
     insp.addEventListener('input', (e) => {
       if (e.target.id === 'sbiTitle') liveEdit('title', e.target.value);
-      if (e.target.id === 'sbiText') liveEdit('text', e.target.value);
+      if (e.target.id === 'sbiText') { liveEdit('text', e.target.value); autoGrow(e.target, 34); }
     });
     insp.addEventListener('focusout', (e) => { if (e.target.id === 'sbiTitle' || e.target.id === 'sbiText') { typingUndo = null; renderSolarIfVisible(); } });
     insp.addEventListener('change', (e) => {
@@ -1228,6 +1246,11 @@
     const ctrl = e.ctrlKey || e.metaKey; const k = e.key.toLowerCase();
     if (ctrl && k === 's') { e.preventDefault(); saveBoard(board()); return; }
     if (ctrl && k === 'f') { e.preventDefault(); $('#sbSearch').focus(); return; }
+    if (st.light) {
+      if (e.key === 'Escape') { e.preventDefault(); closeLight(); return; }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); lightStep(-1); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); lightStep(1); return; }
+    }
     if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
     if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
@@ -1269,7 +1292,44 @@
 
   // ================= content blocks =================
   const mediaURL = (b, file) => (b.media ? b.media.base : '') + encodeURIComponent(file);
+  const GAL_W = 320;            // default width of a photo in an image box, in px
+  const GAL_GAP = 10;
+  const GAPS = [[4, 'Tight'], [10, 'Normal'], [18, 'Loose']];
+  // Images live inside image boxes. Older boards kept one block per image: merge runs of them.
+  function migrateBlocks(ideas) {
+    (ideas || []).forEach((i) => {
+      if (!i.blocks || !i.blocks.some((x) => x.k === 'image')) return;
+      const out = [];
+      i.blocks.forEach((blk) => {
+        if (blk.k !== 'image') { out.push(blk); return; }
+        const last = out[out.length - 1];
+        const item = { file: blk.file, name: blk.name, w: 0 };
+        if (last && last.k === 'gallery') last.items.push(item);
+        else out.push({ id: blk.id, k: 'gallery', gap: GAL_GAP, items: [item] });
+      });
+      i.blocks = out;
+    });
+  }
+  function firstImage(i) {
+    const blocks = i.blocks || [];
+    for (let k = 0; k < blocks.length; k++) {
+      const x = blocks[k];
+      if (x.k === 'image') return x;
+      if (x.k === 'gallery' && (x.items || []).length) return x.items[0];
+    }
+    return null;
+  }
+  function galItemHTML(b, blk, it, k) {
+    const id = `${blk.id}:${k}`;
+    const handles = ['nw', 'ne', 'sw', 'se'].map((c) => `<button class="gal-h ${c}" data-gal-rs="${id}:${c}" aria-label="Resize ${esc(it.name || 'image')}" title="Drag to resize"></button>`).join('');
+    return `<figure class="gal-it" data-gi="${id}" style="width:${Math.round(it.w || GAL_W)}px">
+      <img src="${mediaURL(b, it.file)}" alt="${esc(it.name || '')}" draggable="false">
+      <figcaption class="gal-cap">${esc(it.name || '')}</figcaption>
+      <span class="gal-tools"><button data-gal-full="${id}" title="Make it fill the row">Full row</button><button data-gal-rm="${id}" aria-label="Remove image" title="Remove">×</button></span>${handles}</figure>`;
+  }
+  const galParts = (s) => { const p = String(s).split(':'); return { blkId: p[0], idx: +p[1], corner: p[2] }; };
   function blockLabel(blk) {
+    if (blk.k === 'gallery') { const n = (blk.items || []).length; return `Image box · ${n} image${n === 1 ? '' : 's'}`; }
     if (blk.k === 'image') return 'Image · ' + (blk.name || 'image');
     if (blk.k === 'video') return 'Video · ' + (blk.name || 'video');
     if (blk.k === 'audio') return (blk.voice ? 'Voice note · ' : 'Audio · ') + (blk.name || 'audio');
@@ -1287,7 +1347,15 @@
     const tools = `<span class="pl-btools"><button data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button data-blk-down="${blk.id}" ${n === total - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></span>`;
     const src = blk.file ? mediaURL(b, blk.file) : '';
     let body = '';
-    if (blk.k === 'image') body = `<img src="${src}" alt="${esc(blk.name || '')}" class="pl-img"><div class="pl-cap">${esc(blk.name || '')}<span class="grow"></span><button class="pl-go" data-blk-pixel="${blk.id}">Open in Pixel Studio</button></div>`;
+    if (blk.k === 'gallery') {
+      const gap = blk.gap == null ? GAL_GAP : blk.gap;
+      const items = blk.items || [];
+      const bar = `<div class="gal-bar"><span class="gal-lbl">Gap</span>${GAPS.map(([v, t]) => `<button class="gal-chip${gap === v ? ' on' : ''}" data-gal-gap="${blk.id}:${v}">${t}</button>`).join('')}<span class="grow"></span><button class="gal-chip" data-gal-even="${blk.id}" ${items.length < 2 ? 'disabled' : ''}>Even sizes</button><button class="gal-chip" data-gal-add="${blk.id}">+ Add images</button></div>`;
+      const grid = items.length
+        ? `<div class="gal" data-gal="${blk.id}" style="gap:${gap}px">${items.map((it, k) => galItemHTML(b, blk, it, k)).join('')}</div>`
+        : '<div class="hint">This image box is empty. Use “+ Add images”.</div>';
+      body = grid + bar;
+    } else if (blk.k === 'image') body = `<img src="${src}" alt="${esc(blk.name || '')}" class="pl-img"><div class="pl-cap">${esc(blk.name || '')}<span class="grow"></span><button class="pl-go" data-blk-pixel="${blk.id}">Open in Pixel Studio</button></div>`;
     else if (blk.k === 'video') body = `<video src="${src}" controls preload="metadata" class="pl-video"></video><div class="pl-cap">${esc(blk.name || '')}</div>`;
     else if (blk.k === 'audio') body = `<div class="pl-audio"><span class="pl-audio-ico" aria-hidden="true">${blk.voice ? '●' : '♪'}</span><audio src="${src}" controls preload="metadata"></audio><span class="pl-cap">${esc(blk.name || '')}</span></div>`;
     else if (blk.k === 'list') {
@@ -1297,7 +1365,7 @@
     return `<section class="pl-block" data-block="${blk.id}"><div class="pl-bhead"><span>${esc(blockLabel(blk).split(' · ')[0])}</span>${tools}</div>${body}</section>`;
   }
   function blockOwner(b, blkId) { return b.data.ideas.find((i) => (i.blocks || []).some((x) => x.id === blkId)); }
-  function addMediaBlocks(ideaId, infos, { voice = false } = {}) {
+  function addMediaBlocks(ideaId, infos, { voice = false, into = null } = {}) {
     const ok = infos.filter((x) => x && !x.error);
     infos.filter((x) => x && x.error).forEach((x) => toast(x.error));
     if (!ok.length) return null;
@@ -1311,7 +1379,14 @@
         i.y = Math.round((h / 2 - c.ty) / c.s + (Math.random() - 0.5) * 80);
       }
       i.blocks = i.blocks || [];
-      ok.forEach((x) => i.blocks.push({ id: 'b' + b.data.nid++, k: voice ? 'audio' : x.kind, file: x.file, name: x.name, voice }));
+      ok.forEach((x) => {
+        const kind = voice ? 'audio' : x.kind;
+        if (kind !== 'image') { i.blocks.push({ id: 'b' + b.data.nid++, k: kind, file: x.file, name: x.name, voice }); return; }
+        let box = into ? i.blocks.find((z) => z.id === into && z.k === 'gallery') : null;
+        if (!box) { const last = i.blocks[i.blocks.length - 1]; if (last && last.k === 'gallery') box = last; }
+        if (!box) { box = { id: 'b' + b.data.nid++, k: 'gallery', gap: GAL_GAP, items: [] }; i.blocks.push(box); }
+        box.items.push({ file: x.file, name: x.name, w: 0 });
+      });
       b.sel = i.id;
       target = i.id;
     });
@@ -1430,6 +1505,162 @@
     PS.pixel.newFromDataURL(url, blk.name || i.title);
   }
 
+  // ---------- image box ----------
+  function galItem(b, ref) {
+    const { blkId, idx } = galParts(ref);
+    const owner = blockOwner(b, blkId); if (!owner) return null;
+    const blk = owner.blocks.find((x) => x.id === blkId);
+    const it = blk && blk.items ? blk.items[idx] : null;
+    return it ? { owner, blk, it, idx } : null;
+  }
+  async function addToGallery(blkId) {
+    const b = board(); if (!b) return;
+    const owner = blockOwner(b, blkId); if (!owner) return;
+    const res = await api.pickMedia({ id: b.media.id, kind: 'image' });
+    if (res.length) addMediaBlocks(owner.id, res, { into: blkId });
+  }
+  function galSetGap(blkId, gap) { blockEdit(blkId, (blk) => { blk.gap = gap; }); }
+  function galEven(blkId) {
+    const row = $(`[data-gal="${blkId}"]`);
+    const width = row ? row.getBoundingClientRect().width : 0;
+    blockEdit(blkId, (blk) => {
+      const gap = blk.gap == null ? GAL_GAP : blk.gap;
+      const per = width ? Math.max(120, Math.floor((width - gap * 2) / 3)) : GAL_W;
+      blk.items.forEach((it) => { it.w = per; });
+    });
+  }
+  function galFull(ref) {
+    const { blkId } = galParts(ref);
+    const row = $(`[data-gal="${blkId}"]`);
+    const width = row ? Math.round(row.getBoundingClientRect().width) : 0;
+    const b = board(); const g = galItem(b, ref); if (!g) return;
+    edit(() => { g.it.w = width || GAL_W * 2; });
+  }
+  function galRemove(ref) {
+    const b = board(); const g = galItem(b, ref); if (!g) return;
+    edit(() => { g.blk.items.splice(g.idx, 1); if (!g.blk.items.length) g.owner.blocks = g.owner.blocks.filter((x) => x.id !== g.blk.id); });
+  }
+  async function galToPixel(ref) {
+    const b = board(); const g = galItem(b, ref); if (!g) return;
+    const url = await api.mediaDataURL({ id: b.media.id, file: g.it.file });
+    if (!url) { toast('The image file is missing'); return; }
+    PS.app.setModule('pixel');
+    PS.pixel.newFromDataURL(url, g.it.name || g.owner.title);
+  }
+  // Photos flow left to right and wrap, so a resize or a move reflows the rest while the
+  // pointer is down. The DOM is moved live and the model is written once, on release.
+  function galPointerDown(e) {
+    if (e.button) return;
+    const handle = e.target.closest('.gal-h');
+    if (handle) { galResize(e, handle); return; }
+    const img = e.target.closest('.gal-it img');
+    if (img) galMove(e, img.closest('.gal-it'));
+  }
+  function galDrag(onMove, onUp) {
+    const move = (ev) => onMove(ev);
+    const up = (ev) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      onUp(ev);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+  function galResize(e, handle) {
+    e.preventDefault();
+    const ref = handle.dataset.galRs;
+    const { corner } = galParts(ref);
+    const fig = handle.closest('.gal-it'); const row = fig.parentElement;
+    const r = fig.getBoundingClientRect();
+    const max = Math.round(row.getBoundingClientRect().width);
+    const ratio = r.height ? r.width / r.height : 1;
+    const sx = corner[1] === 'e' ? 1 : -1; const sy = corner[0] === 's' ? 1 : -1;
+    const x0 = e.clientX; const y0 = e.clientY;
+    const badge = document.createElement('span');
+    badge.className = 'gal-badge';
+    fig.appendChild(badge); fig.classList.add('sizing');
+    let w = r.width;
+    const show = () => { badge.textContent = `${Math.round(w)} × ${Math.round(w / ratio)}`; };
+    show();
+    galDrag((ev) => {
+      const dx = ev.clientX - x0; const dy = ev.clientY - y0;
+      const byX = r.width + dx * sx;
+      const byY = (r.height + dy * sy) * ratio;
+      w = Math.max(80, Math.min(max, Math.abs(dx) >= Math.abs(dy) ? byX : byY));
+      fig.style.width = Math.round(w) + 'px';
+      show();
+    }, () => {
+      badge.remove(); fig.classList.remove('sizing');
+      const b = board(); const g = galItem(b, ref); if (!g) return;
+      edit(() => { g.it.w = Math.round(w); });
+    });
+  }
+  function galMove(e, fig) {
+    e.preventDefault();
+    const row = fig.parentElement;
+    const ref = fig.dataset.gi;
+    const x0 = e.clientX; const y0 = e.clientY;
+    let far = 0;
+    galDrag((ev) => {
+      far = Math.max(far, Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0));
+      if (far < 6) return;
+      fig.classList.add('dragging');
+      let best = null; let bd = Infinity; let after = false;
+      Array.prototype.forEach.call(row.children, (el) => {
+        if (el === fig || !el.classList.contains('gal-it')) return;
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+        const d = Math.hypot(ev.clientX - cx, (ev.clientY - cy) * 1.7);
+        if (d < bd) { bd = d; best = el; after = ev.clientX > cx; }
+      });
+      if (best) row.insertBefore(fig, after ? best.nextSibling : best);
+    }, () => {
+      fig.classList.remove('dragging');
+      if (far < 6) { openLight(ref); return; }
+      const order = Array.prototype.map.call(row.querySelectorAll('.gal-it'), (el) => galParts(el.dataset.gi).idx);
+      blockEdit(galParts(ref).blkId, (blk) => { blk.items = order.map((k) => blk.items[k]).filter(Boolean); });
+    });
+  }
+  // ---------- maximized photo ----------
+  function openLight(ref) { st.light = ref; renderLight(); }
+  function closeLight() { st.light = null; renderLight(); }
+  function lightStep(dir) {
+    const b = board(); const g = st.light && galItem(b, st.light); if (!g) return;
+    const n = g.blk.items.length;
+    st.light = `${g.blk.id}:${(g.idx + dir + n) % n}`;
+    renderLight();
+  }
+  function renderLight() {
+    let el = $('#sbLight');
+    const b = board();
+    const g = st.light && b ? galItem(b, st.light) : null;
+    if (!g) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sbLight';
+      el.addEventListener('click', (ev) => {
+        if (ev.target === el || ev.target.closest('[data-light-close]')) { closeLight(); return; }
+        if (ev.target.closest('[data-light-prev]')) { lightStep(-1); return; }
+        if (ev.target.closest('[data-light-next]')) { lightStep(1); return; }
+        if (ev.target.closest('[data-light-pixel]')) { const r = st.light; closeLight(); galToPixel(r); return; }
+        if (ev.target.closest('[data-light-rm]')) { const r = st.light; closeLight(); galRemove(r); }
+      });
+      document.body.appendChild(el);
+    }
+    const many = g.blk.items.length > 1;
+    el.innerHTML = `<img src="${mediaURL(b, g.it.file)}" alt="${esc(g.it.name || '')}">
+      <div class="light-bar">
+        <button data-light-prev="1" ${many ? '' : 'disabled'}>← Previous</button>
+        <span class="light-name">${esc(g.it.name || 'Image')}${many ? ` · ${g.idx + 1} of ${g.blk.items.length}` : ''}</span>
+        <button data-light-next="1" ${many ? '' : 'disabled'}>Next →</button>
+        <button data-light-pixel="1">Open in Pixel Studio</button>
+        <button data-light-rm="1">Remove</button>
+        <button data-light-close="1">Close</button>
+      </div>`;
+  }
+
   // ---------- layouts ----------
   function layoutTree(b, mode) {
     const m = byId(b), kids = kidsOf(b);
@@ -1516,7 +1747,8 @@
       lines.push(`${pad}- **${i.title || 'Untitled idea'}** _(${STATUS[i.status]}${i.tag !== 'none' ? ', ' + TAGS[i.tag][0] : ''})_${extra.length ? ` · also under: ${extra.join(', ')}` : ''}`);
       (i.text || '').split(/\r?\n/).filter((l) => l.trim()).forEach((l) => lines.push(`${pad}  ${l}`));
       (i.blocks || []).forEach((x) => {
-        if (x.k === 'list') x.items.forEach((it) => lines.push(`${pad}  - [${it.done ? 'x' : ' '}] ${it.t}`));
+        if (x.k === 'gallery') (x.items || []).forEach((it) => lines.push(`${pad}  Image · ${it.name || 'image'} (media/${it.file})`));
+        else if (x.k === 'list') x.items.forEach((it) => lines.push(`${pad}  - [${it.done ? 'x' : ' '}] ${it.t}`));
         else if (x.k === 'link') lines.push(`${pad}  [${x.label || x.url}](${x.url})`);
         else lines.push(`${pad}  ${blockLabel(x)} (media/${x.file})`);
       });
@@ -1593,9 +1825,16 @@
       const op = t.closest('[data-open]'); if (op) { api.openExternal(op.dataset.open); return true; }
       const la = t.closest('[data-li-add]'); if (la) { const id = la.dataset.liAdd; let k = 0; blockEdit(id, (blk) => { blk.items.push({ t: '', done: false }); k = blk.items.length - 1; }); const el = $(`[data-li-edit="${id}:${k}"]`); if (el) el.focus(); return true; }
       const lr = t.closest('[data-li-rm]'); if (lr) { const [id, k] = lr.dataset.liRm.split(':'); blockEdit(id, (blk) => { blk.items.splice(+k, 1); }); return true; }
+      const ga = t.closest('[data-gal-add]'); if (ga) { addToGallery(ga.dataset.galAdd); return true; }
+      const ge = t.closest('[data-gal-even]'); if (ge) { galEven(ge.dataset.galEven); return true; }
+      const gg = t.closest('[data-gal-gap]'); if (gg) { const [id, v] = gg.dataset.galGap.split(':'); galSetGap(id, +v); return true; }
+      const gf = t.closest('[data-gal-full]'); if (gf) { galFull(gf.dataset.galFull); return true; }
+      const gr = t.closest('[data-gal-rm]'); if (gr) { galRemove(gr.dataset.galRm); return true; }
+      const pw = t.closest('[data-plwidth]'); if (pw) { settings.planetWide = settings.planetWide === false; PS.persist(); renderPlanet(); return true; }
       return false;
     };
     $('#sbPlanet').addEventListener('click', onBlocks);
+    $('#sbPlanet').addEventListener('pointerdown', galPointerDown);
     $('#sbInsp').addEventListener('click', (e) => { if (onBlocks(e)) e.stopImmediatePropagation(); }, true);
     $('#sbPlanet').addEventListener('change', (e) => {
       const tg = e.target.closest('[data-li-toggle]');
@@ -1738,7 +1977,7 @@
     openPaths: () => st.boards.filter((b) => b.filePath).map((b) => b.filePath),
     activePath: () => (board() && board().filePath) || null,
     selectPath: (fp) => { const i = st.boards.findIndex((b) => b.filePath === fp); if (i >= 0) { st.active = i; renderAll(); } },
-    dirtyBoards: () => st.boards.filter((b) => b.dirty && (b.filePath || b.data.ideas.length > 1 || b.data.ideas[0].text)),
+    dirtyBoards: () => st.boards.filter((b) => b.dirty && (b.filePath || hasContent(b))),
     _st: st,
   };
 })();

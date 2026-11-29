@@ -17,6 +17,7 @@
         autosave: settings.autosave, background: settings.background, dim: settings.dim,
         surface: settings.surface, history: settings.history, favorites: settings.favorites,
         reopenLast: settings.reopenLast !== false, autoSync: settings.autoSync === true,
+        planetWide: settings.planetWide !== false,
       });
     }, 400);
   };

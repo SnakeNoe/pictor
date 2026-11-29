@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = {
   reopenLast: true,
   session: null,
   autoSync: false,
+  planetWide: true,
 };
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const bgDir = () => path.join(app.getPath('userData'), 'backgrounds');

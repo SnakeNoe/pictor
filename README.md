@@ -1,18 +1,22 @@
-# Pictor (v0.5.0)
+# Pictor (v0.6.1)
 
 Creative desktop app for Windows, built with Electron. It has two modules:
 
 - **Pixel Studio**: images to pixel art, pixel selection and editing tools, color panel (HEX, screen eyedropper, color names), harmonies, shade ramp, mix, image palette, classic palettes, history and favorites, palette export, image export (PNG, WEBP, JPG, BMP, GIF, TIFF, ICO, SVG, PDF) and `.pxstudio` projects.
 - **Starboard**: idea boards connected like a family tree (parents, children, siblings, second parents and red strings), four zoom levels (Universe, Galaxy, Solar System, Planet), three themes (Galaxy, Corkboard, Sketchbook), search, path playback, minimap, trash, undo and `.starboard` boards.
   - Ideas hold text, images, videos, audio files, recorded voice notes, checklists and links.
-  - Photos share one image box: drag a photo to move it, drag any corner to resize it, click it to see it big. They flow and wrap on their own.
+  - Photos share one image box: drag a photo to move it, drag any corner to resize it, click it to see it big. They flow and wrap on their own, a photo can be told to start a new row, and text rows can title the groups.
   - Paste (Ctrl+V) or drop images and files into the selected idea, or as a new unattached idea when nothing is selected.
   - Images travel both ways between Pixel Studio and Starboard.
-  - Board templates (Mind map, Detective board, Storyboard, Moodboard), four automatic layouts and export to PNG, SVG, PDF or a Markdown outline.
+  - Board templates (Mind map, Detective board, Storyboard, Moodboard), four automatic layouts, and export of the map to PNG, SVG, PDF or a Markdown outline.
+  - Export every idea as a PDF book: one A4 page per idea with its text, photos, checklists and links, and clickable jumps to its parent, children and siblings.
+  - Or as one web page: a single `.html` file holding the whole board, where videos and voice notes play, checklists can be ticked and the jumps work. It opens in any browser, on a phone too, with no Pictor and no internet. Videos can be left out, and then each one shows a still frame of itself.
 
 ## Versions
 
-- **0.5.0**: photos in an idea share one image box, with free size and order (drag a corner to resize, drag the photo to move it, click to maximize); the Planet level can use the whole window; text boxes start one line tall and grow; fixed a bug where closing the app did not ask to save a board whose only idea held images, audio or links.
+- **0.6.1**: fixed audio and video not playing in the exported web page; the Theme menu can now show or hide the file names of photos, audio and video, here and in anything exported.
+- **0.6.0**: image boxes take text rows and can push a photo to a new row; the whole board exports as a PDF book or as one self-contained web page, one page or section per idea, with links between them.
+- **0.5.0**: photos in an idea share one image box, with free size and order (drag a corner to resize, drag the photo to move it, click to maximize); the Planet level can use the whole window; text boxes start one line tall and grow; Ctrl+V pastes a screenshot straight into the open idea, even while the cursor is in its title or text; fixed a bug where closing the app did not ask to save a board whose only idea held images, audio or links.
 - **0.4.0**: hidden shared-folder sync for Starboard (Ctrl+Alt+Shift+S): reloads boards saved on another PC, protects newer work from being overwritten, warns when a board is open on another PC, and shows a status circle next to Autosave.
 - **0.3.2**: the installer, uninstaller and installer header use the new Pictor icon; `build-installer.bat` deletes the old `dist` folder before building.
 - **0.3.1**: new boards start blank by default (Enter); Ctrl + mouse wheel jumps between Universe, Galaxy, Solar System and Planet; optional reopening of your saved projects and boards on start.
@@ -35,7 +39,7 @@ npm.cmd start
 npm.cmd run dist
 ```
 
-The installer is written to `dist\Pictor Setup 0.5.0.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**. If Windows keeps showing an old icon, it is its icon cache: run `ie4uinit.exe -show` or restart.
+The installer is written to `dist\Pictor Setup 0.6.1.exe`. Windows SmartScreen may warn about an unknown publisher because the app is not code-signed: choose **More info → Run anyway**. If Windows keeps showing an old icon, it is its icon cache: run `ie4uinit.exe -show` or restart.
 
 ## Where things are stored
 

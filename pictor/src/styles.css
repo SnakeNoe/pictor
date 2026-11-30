@@ -94,7 +94,11 @@ input { user-select: text; }
 .popover.open { display: flex; }
 .pop-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-chrome); }
 .pop-item:hover { background: #26262f; }
+.pop-item.on { background: #2b2b3a; color: #fff; }
 .pop-item small { color: var(--muted-chrome); font-size: 12px; }
+.exopt { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin-top: 14px; font-size: 14px; }
+.exopt input { width: 17px; height: 17px; accent-color: var(--accent); }
+.exopt small { grid-column: 2; color: var(--muted-chrome); font-size: 12px; line-height: 1.45; }
 .pop-title { font-weight: 600; }
 .pop-label { color: var(--muted-chrome); font-size: 12px; padding-top: 2px; }
 .num { width: 64px; height: 28px; border-radius: 6px; border: 1px solid var(--pop-line); background: #24242e; color: var(--text-chrome); padding: 0 6px; }

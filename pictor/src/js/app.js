@@ -18,6 +18,7 @@
         surface: settings.surface, history: settings.history, favorites: settings.favorites,
         reopenLast: settings.reopenLast !== false, autoSync: settings.autoSync === true,
         planetWide: settings.planetWide !== false,
+        showNames: settings.showNames === true,
       });
     }, 400);
   };

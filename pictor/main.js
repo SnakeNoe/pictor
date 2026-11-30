@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS = {
   session: null,
   autoSync: false,
   planetWide: true,
+  showNames: false,
 };
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const bgDir = () => path.join(app.getPath('userData'), 'backgrounds');
@@ -139,12 +140,21 @@ ipcMain.handle('settings:set', (_e, patch) => patchSettings(patch || {}));
 
 // ---------- images ----------
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'];
-const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', bmp: 'image/bmp', gif: 'image/gif', svg: 'image/svg+xml' };
+const MIME = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', bmp: 'image/bmp', gif: 'image/gif', svg: 'image/svg+xml',
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', avi: 'video/x-msvideo', ogv: 'video/ogg',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', oga: 'audio/ogg', opus: 'audio/ogg', ogg: 'audio/ogg',
+};
 
-function fileToDataURL(filePath) {
+// `as` tells apart the containers that hold either sound or picture, such as .webm and .ogg:
+// a player refuses the file outright when the type is wrong.
+function fileToDataURL(filePath, as) {
   const ext = path.extname(filePath).slice(1).toLowerCase();
+  let mime = MIME[ext] || 'application/octet-stream';
+  if (as === 'audio' && (ext === 'webm' || ext === 'ogg' || ext === 'ogv')) mime = 'audio/' + (ext === 'webm' ? 'webm' : 'ogg');
+  if (as === 'video' && (ext === 'ogg' || ext === 'oga')) mime = 'video/ogg';
   const buf = fs.readFileSync(filePath);
-  return `data:${MIME[ext] || 'application/octet-stream'};base64,${buf.toString('base64')}`;
+  return `data:${mime};base64,${buf.toString('base64')}`;
 }
 
 ipcMain.handle('dialog:open-image', async () => {
@@ -178,6 +188,70 @@ ipcMain.handle('dialog:save-pdf', async (_e, { defaultName, w, h, rgba }) => {
   fs.writeFileSync(r.filePath, buildPDF(w, h, Buffer.from(rgba)));
   return r.filePath;
 });
+
+ipcMain.handle('dialog:save-pdf-pages', async (_e, { defaultName, pages }) => {
+  const r = await dialog.showSaveDialog(win, { title: 'Save PDF', defaultPath: defaultName, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, buildPDFPages(pages));
+  return r.filePath;
+});
+
+// One JPEG per page, plus clickable rectangles given in page pixels from the top left.
+// A link either jumps to another page of the same file or opens a URL.
+function buildPDFPages(pages) {
+  const n = pages.length;
+  const pageNum = (i) => 3 + i * 3;
+  const objs = [];
+  const put = (num, body) => { objs[num - 1] = body; };
+  let next = 3 + n * 3;
+  const esc = (s) => String(s).replace(/[\\()]/g, (c) => '\\' + c);
+  put(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  put(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageNum(i)} 0 R`).join(' ')}] /Count ${n} >>`);
+  pages.forEach((p, i) => {
+    // The caller says how big the sheet is in points (A4 is 595.28 × 841.89); the
+    // bitmap is only pixels, so it is stretched onto that sheet.
+    const sx = (p.wpt || p.w * 0.75) / p.w; const sy = (p.hpt || p.h * 0.75) / p.h;
+    const pw = (p.w * sx).toFixed(2); const ph = (p.h * sy).toFixed(2);
+    const refs = [];
+    (p.links || []).forEach((L) => {
+      if (L.page == null && !L.url) return;
+      const x0 = (L.x * sx).toFixed(2); const x1 = ((L.x + L.w) * sx).toFixed(2);
+      const y0 = ((p.h - L.y - L.h) * sy).toFixed(2); const y1 = ((p.h - L.y) * sy).toFixed(2);
+      const act = L.page == null
+        ? `/A << /S /URI /URI (${esc(L.url)}) >>`
+        : `/Dest [${pageNum(Math.max(0, Math.min(n - 1, L.page)))} 0 R /XYZ null null null]`;
+      const num = next++;
+      put(num, `<< /Type /Annot /Subtype /Link /Rect [${x0} ${y0} ${x1} ${y1}] /Border [0 0 0] ${act} >>`);
+      refs.push(num);
+    });
+    const annots = refs.length ? ` /Annots [${refs.map((x) => `${x} 0 R`).join(' ')}]` : '';
+    put(pageNum(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${pageNum(i) + 1} 0 R >> >> /Contents ${pageNum(i) + 2} 0 R${annots} >>`);
+    const jpeg = Buffer.from(p.jpeg);
+    put(pageNum(i) + 1, Buffer.concat([
+      Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`),
+      jpeg,
+      Buffer.from('\nendstream'),
+    ]));
+    const content = Buffer.from(`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`);
+    put(pageNum(i) + 2, Buffer.concat([Buffer.from(`<< /Length ${content.length} >>\nstream\n`), content, Buffer.from('\nendstream')]));
+  });
+  const total = objs.length;
+  const parts = [Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n', 'binary')];
+  const offsets = [];
+  let len = parts[0].length;
+  for (let k = 0; k < total; k++) {
+    const body = objs[k] == null ? Buffer.from('<< >>') : (Buffer.isBuffer(objs[k]) ? objs[k] : Buffer.from(objs[k]));
+    offsets.push(len);
+    const b = Buffer.concat([Buffer.from(`${k + 1} 0 obj\n`), body, Buffer.from('\nendobj\n')]);
+    parts.push(b);
+    len += b.length;
+  }
+  let xref = `xref\n0 ${total + 1}\n0000000000 65535 f \n`;
+  offsets.forEach((o) => { xref += `${String(o).padStart(10, '0')} 00000 n \n`; });
+  xref += `trailer\n<< /Size ${total + 1} /Root 1 0 R >>\nstartxref\n${len}\n%%EOF`;
+  parts.push(Buffer.from(xref));
+  return Buffer.concat(parts);
+}
 
 function buildPDF(w, h, rgba) {
   const rgb = Buffer.alloc(w * h * 3);
@@ -266,10 +340,10 @@ ipcMain.handle('media:addData', (_e, { id, data, ext, name }) => {
   fs.writeFileSync(path.join(mediaDir(id), file), Buffer.from(data));
   return { file, kind, name: name || 'Untitled', size: data.length || data.byteLength };
 });
-ipcMain.handle('media:dataURL', (_e, { id, file }) => {
+ipcMain.handle('media:dataURL', (_e, { id, file, as }) => {
   const fp = path.join(mediaDir(id), path.basename(file));
   if (!fs.existsSync(fp)) return null;
-  return fileToDataURL(fp);
+  return fileToDataURL(fp, as);
 });
 ipcMain.handle('shell:open', (_e, url) => {
   if (/^https?:\/\//i.test(String(url))) shell.openExternal(url);

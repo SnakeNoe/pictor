@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   readClipboardImage: () => ipcRenderer.invoke('clipboard:read-image'),
   saveBytes: (opts) => ipcRenderer.invoke('dialog:save-bytes', opts),
   savePDF: (opts) => ipcRenderer.invoke('dialog:save-pdf', opts),
+  savePDFPages: (opts) => ipcRenderer.invoke('dialog:save-pdf-pages', opts),
 
   saveProject: (opts) => ipcRenderer.invoke('project:save', opts),
   openProject: (opts) => ipcRenderer.invoke('project:open', opts),

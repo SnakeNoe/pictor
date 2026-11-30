@@ -340,7 +340,9 @@
     $('#sbTrashBtn').textContent = `Trash (${b ? b.data.trash.reduce((a, t) => a + t.ideas.length, 0) : 0})`;
   }
   function renderThemePop() {
-    $('#sbThemePop').innerHTML = Object.keys(THEMES).map((k) => `<button class="theme-opt${theme() === k ? ' on' : ''}" data-theme="${k}"><span class="sw ${k}"></span><span><b>${THEMES[k][0]}</b><small>${THEMES[k][1]}</small></span></button>`).join('');
+    const names = showNames();
+    $('#sbThemePop').innerHTML = Object.keys(THEMES).map((k) => `<button class="theme-opt${theme() === k ? ' on' : ''}" data-theme="${k}"><span class="sw ${k}"></span><span><b>${THEMES[k][0]}</b><small>${THEMES[k][1]}</small></span></button>`).join('')
+      + `<div class="pop-title">Options</div><button class="pop-item${names ? ' on' : ''}" data-shownames="1">${names ? '✓ ' : ''}Show file names<small>Under each photo and beside each audio or video, here and in anything you export</small></button>`;
   }
   function renderTrashPop() {
     const b = board();
@@ -1151,7 +1153,11 @@
     $('#sbSave').addEventListener('click', () => saveBoard(board()));
     $('#sbAddIdea').addEventListener('click', async () => { if (!board()) await newBoard(); else addLoose(); });
     $('#sbThemePop').addEventListener('popopen', renderThemePop);
-    $('#sbThemePop').addEventListener('click', (e) => { const t = e.target.closest('[data-theme]'); if (t && board()) { edit((b) => { b.data.theme = t.dataset.theme; }); renderThemePop(); } });
+    $('#sbThemePop').addEventListener('click', (e) => {
+      const t = e.target.closest('[data-theme]');
+      if (t && board()) { edit((b) => { b.data.theme = t.dataset.theme; }); renderThemePop(); return; }
+      if (e.target.closest('[data-shownames]')) { settings.showNames = !showNames(); PS.persist(); renderThemePop(); renderAll(); }
+    });
     $('#sbTrashPop').addEventListener('popopen', renderTrashPop);
     $('#sbTrashPop').addEventListener('click', (e) => {
       const r = e.target.closest('[data-restore]'); if (r) { restoreTrash(+r.dataset.restore); return; }
@@ -1263,10 +1269,13 @@
   }
   async function onPaste(e) {
     const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    const typing = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'));
     const items = Array.from(e.clipboardData ? e.clipboardData.items : []);
     const imgItem = items.find((i) => i.type.startsWith('image/'));
     const text = e.clipboardData && e.clipboardData.getData('text/plain');
+    // A screenshot has nowhere to go in a text field, so it is taken even while typing.
+    // Anything carrying text is left to the field, which is what the cursor is asking for.
+    if (typing && (!imgItem || (text && text.trim()))) return;
     if (!imgItem && (!text || !text.trim())) return;
     e.preventDefault();
     if (!board()) await newBoard({ template: 'blank' });
@@ -1321,15 +1330,28 @@
   }
   function galItemHTML(b, blk, it, k) {
     const id = `${blk.id}:${k}`;
-    const handles = ['nw', 'ne', 'sw', 'se'].map((c) => `<button class="gal-h ${c}" data-gal-rs="${id}:${c}" aria-label="Resize ${esc(it.name || 'image')}" title="Drag to resize"></button>`).join('');
-    return `<figure class="gal-it" data-gi="${id}" style="width:${Math.round(it.w || GAL_W)}px">
+    const brk = it.br ? '<div class="gal-br"></div>' : '';
+    const rowBtn = `<button class="${it.br ? 'on' : ''}" data-gal-br="${id}" title="${it.br ? 'Let it sit on the row above' : 'Start a new row here'}">↵</button>`;
+    const rm = `<button data-gal-rm="${id}" aria-label="Remove" title="Remove">×</button>`;
+    const handles = ['nw', 'ne', 'sw', 'se'].map((c) => `<button class="gal-h ${c}" data-gal-rs="${id}:${c}" aria-label="Resize ${esc(it.name || 'item')}" title="Drag to resize"></button>`).join('');
+    if (it.t === 'text') {
+      return `${brk}<figure class="gal-it gal-txt" data-gi="${id}" style="width:${it.w ? Math.round(it.w) + 'px' : '100%'}">
+        <span class="gal-grip" title="Drag to move" aria-hidden="true">⠿</span>
+        <textarea class="gal-txt-in" data-gt="${id}" rows="1" placeholder="Title or note…" aria-label="Text in the image box">${esc(it.text || '')}</textarea>
+        <span class="gal-tools"><button data-gal-full="${id}" title="Make it fill the row">Full row</button>${rowBtn}${rm}</span>${handles}</figure>`;
+    }
+    return `${brk}<figure class="gal-it" data-gi="${id}" style="width:${Math.round(it.w || GAL_W)}px">
       <img src="${mediaURL(b, it.file)}" alt="${esc(it.name || '')}" draggable="false">
-      <figcaption class="gal-cap">${esc(it.name || '')}</figcaption>
-      <span class="gal-tools"><button data-gal-full="${id}" title="Make it fill the row">Full row</button><button data-gal-rm="${id}" aria-label="Remove image" title="Remove">×</button></span>${handles}</figure>`;
+      ${showNames() ? `<figcaption class="gal-cap">${esc(it.name || '')}</figcaption>` : ''}
+      <span class="gal-tools"><button data-gal-full="${id}" title="Make it fill the row">Full row</button>${rowBtn}${rm}</span>${handles}</figure>`;
   }
   const galParts = (s) => { const p = String(s).split(':'); return { blkId: p[0], idx: +p[1], corner: p[2] }; };
+  const showNames = () => settings.showNames === true;
   function blockLabel(blk) {
     if (blk.k === 'gallery') { const n = (blk.items || []).length; return `Image box · ${n} image${n === 1 ? '' : 's'}`; }
+    if (!showNames() && (blk.k === 'image' || blk.k === 'audio' || blk.k === 'video')) {
+      return blk.k === 'image' ? 'Image' : (blk.k === 'video' ? 'Video' : (blk.voice ? 'Voice note' : 'Audio'));
+    }
     if (blk.k === 'image') return 'Image · ' + (blk.name || 'image');
     if (blk.k === 'video') return 'Video · ' + (blk.name || 'video');
     if (blk.k === 'audio') return (blk.voice ? 'Voice note · ' : 'Audio · ') + (blk.name || 'audio');
@@ -1350,7 +1372,7 @@
     if (blk.k === 'gallery') {
       const gap = blk.gap == null ? GAL_GAP : blk.gap;
       const items = blk.items || [];
-      const bar = `<div class="gal-bar"><span class="gal-lbl">Gap</span>${GAPS.map(([v, t]) => `<button class="gal-chip${gap === v ? ' on' : ''}" data-gal-gap="${blk.id}:${v}">${t}</button>`).join('')}<span class="grow"></span><button class="gal-chip" data-gal-even="${blk.id}" ${items.length < 2 ? 'disabled' : ''}>Even sizes</button><button class="gal-chip" data-gal-add="${blk.id}">+ Add images</button></div>`;
+      const bar = `<div class="gal-bar"><span class="gal-lbl">Gap</span>${GAPS.map(([v, t]) => `<button class="gal-chip${gap === v ? ' on' : ''}" data-gal-gap="${blk.id}:${v}">${t}</button>`).join('')}<span class="grow"></span><button class="gal-chip" data-gal-even="${blk.id}" ${items.filter((x) => x.t !== 'text').length < 2 ? 'disabled' : ''}>Even sizes</button><button class="gal-chip" data-gal-text="${blk.id}">+ Add text</button><button class="gal-chip" data-gal-add="${blk.id}">+ Add images</button></div>`;
       const grid = items.length
         ? `<div class="gal" data-gal="${blk.id}" style="gap:${gap}px">${items.map((it, k) => galItemHTML(b, blk, it, k)).join('')}</div>`
         : '<div class="hint">This image box is empty. Use “+ Add images”.</div>';
@@ -1520,13 +1542,23 @@
     if (res.length) addMediaBlocks(owner.id, res, { into: blkId });
   }
   function galSetGap(blkId, gap) { blockEdit(blkId, (blk) => { blk.gap = gap; }); }
+  function galAddText(blkId) {
+    blockEdit(blkId, (blk) => { blk.items.push({ t: 'text', text: '', w: 0, br: true }); });
+    const row = $(`[data-gal="${blkId}"]`);
+    const last = row ? row.querySelector('.gal-it:last-of-type .gal-txt-in') : null;
+    if (last) last.focus();
+  }
+  function galBreak(ref) {
+    const b = board(); const g = galItem(b, ref); if (!g) return;
+    edit(() => { g.it.br = !g.it.br; });
+  }
   function galEven(blkId) {
     const row = $(`[data-gal="${blkId}"]`);
     const width = row ? row.getBoundingClientRect().width : 0;
     blockEdit(blkId, (blk) => {
       const gap = blk.gap == null ? GAL_GAP : blk.gap;
       const per = width ? Math.max(120, Math.floor((width - gap * 2) / 3)) : GAL_W;
-      blk.items.forEach((it) => { it.w = per; });
+      blk.items.forEach((it) => { if (it.t !== 'text') it.w = per; });
     });
   }
   function galFull(ref) {
@@ -1534,7 +1566,7 @@
     const row = $(`[data-gal="${blkId}"]`);
     const width = row ? Math.round(row.getBoundingClientRect().width) : 0;
     const b = board(); const g = galItem(b, ref); if (!g) return;
-    edit(() => { g.it.w = width || GAL_W * 2; });
+    edit(() => { g.it.w = g.it.t === 'text' ? 0 : (width || GAL_W * 2); });
   }
   function galRemove(ref) {
     const b = board(); const g = galItem(b, ref); if (!g) return;
@@ -1553,6 +1585,8 @@
     if (e.button) return;
     const handle = e.target.closest('.gal-h');
     if (handle) { galResize(e, handle); return; }
+    const grip = e.target.closest('.gal-grip');
+    if (grip) { galMove(e, grip.closest('.gal-it')); return; }
     const img = e.target.closest('.gal-it img');
     if (img) galMove(e, img.closest('.gal-it'));
   }
@@ -1575,6 +1609,7 @@
     const fig = handle.closest('.gal-it'); const row = fig.parentElement;
     const r = fig.getBoundingClientRect();
     const max = Math.round(row.getBoundingClientRect().width);
+    const isText = fig.classList.contains('gal-txt');
     const ratio = r.height ? r.width / r.height : 1;
     const sx = corner[1] === 'e' ? 1 : -1; const sy = corner[0] === 's' ? 1 : -1;
     const x0 = e.clientX; const y0 = e.clientY;
@@ -1582,13 +1617,13 @@
     badge.className = 'gal-badge';
     fig.appendChild(badge); fig.classList.add('sizing');
     let w = r.width;
-    const show = () => { badge.textContent = `${Math.round(w)} × ${Math.round(w / ratio)}`; };
+    const show = () => { badge.textContent = isText ? `${Math.round(w)} px` : `${Math.round(w)} × ${Math.round(w / ratio)}`; };
     show();
     galDrag((ev) => {
       const dx = ev.clientX - x0; const dy = ev.clientY - y0;
       const byX = r.width + dx * sx;
       const byY = (r.height + dy * sy) * ratio;
-      w = Math.max(80, Math.min(max, Math.abs(dx) >= Math.abs(dy) ? byX : byY));
+      w = Math.max(isText ? 120 : 80, Math.min(max, isText || Math.abs(dx) >= Math.abs(dy) ? byX : byY));
       fig.style.width = Math.round(w) + 'px';
       show();
     }, () => {
@@ -1602,6 +1637,8 @@
     const row = fig.parentElement;
     const ref = fig.dataset.gi;
     const x0 = e.clientX; const y0 = e.clientY;
+    const isBreak = (el) => el && el.classList && el.classList.contains('gal-br');
+    const myBreak = isBreak(fig.previousElementSibling) ? fig.previousElementSibling : null;
     let far = 0;
     galDrag((ev) => {
       far = Math.max(far, Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0));
@@ -1615,10 +1652,13 @@
         const d = Math.hypot(ev.clientX - cx, (ev.clientY - cy) * 1.7);
         if (d < bd) { bd = d; best = el; after = ev.clientX > cx; }
       });
-      if (best) row.insertBefore(fig, after ? best.nextSibling : best);
+      if (!best) return;
+      const mark = isBreak(best.previousElementSibling) ? best.previousElementSibling : best;
+      row.insertBefore(fig, after ? best.nextSibling : mark);
+      if (myBreak) row.insertBefore(myBreak, fig);
     }, () => {
       fig.classList.remove('dragging');
-      if (far < 6) { openLight(ref); return; }
+      if (far < 6) { if (!fig.classList.contains('gal-txt')) openLight(ref); return; }
       const order = Array.prototype.map.call(row.querySelectorAll('.gal-it'), (el) => galParts(el.dataset.gi).idx);
       blockEdit(galParts(ref).blkId, (blk) => { blk.items = order.map((k) => blk.items[k]).filter(Boolean); });
     });
@@ -1650,10 +1690,11 @@
       document.body.appendChild(el);
     }
     const many = g.blk.items.length > 1;
+    const shown = showNames() ? (g.it.name || 'Image') : 'Image';
     el.innerHTML = `<img src="${mediaURL(b, g.it.file)}" alt="${esc(g.it.name || '')}">
       <div class="light-bar">
         <button data-light-prev="1" ${many ? '' : 'disabled'}>← Previous</button>
-        <span class="light-name">${esc(g.it.name || 'Image')}${many ? ` · ${g.idx + 1} of ${g.blk.items.length}` : ''}</span>
+        <span class="light-name">${esc(shown)}${many ? ` · ${g.idx + 1} of ${g.blk.items.length}` : ''}</span>
         <button data-light-next="1" ${many ? '' : 'disabled'}>Next →</button>
         <button data-light-pixel="1">Open in Pixel Studio</button>
         <button data-light-rm="1">Remove</button>
@@ -1774,7 +1815,417 @@
       img.src = url;
     });
   }
+  // ---------- the whole board as a PDF, one idea per page ----------
+  const PG = { w: 1240, h: 1754, m: 92 };   // A4 at 150 dpi, in canvas pixels
+  const GAL_REF = 900;                      // the image box width the stored photo sizes assume
+  function bookOrder(b) {
+    const kids = kidsOf(b); const out = []; const seen = new Set();
+    const walk = (id) => { if (seen.has(id)) return; seen.add(id); out.push(id); (kids[id] || []).forEach(walk); };
+    walk('r');
+    b.data.ideas.forEach((i) => walk(i.id));
+    return out;
+  }
+  // A photo read straight off the disk would taint the canvas and block the export,
+  // so the bytes come through the main process as data URLs instead.
+  async function loadImages(b, m) {
+    const want = new Set();
+    b.data.ideas.forEach((i) => (i.blocks || []).forEach((x) => {
+      if (x.k === 'image' && x.file) want.add(x.file);
+      if (x.k === 'gallery') (x.items || []).forEach((it) => { if (it.file) want.add(it.file); });
+    }));
+    const pairs = await Promise.all(Array.from(want).map(async (f) => {
+      const url = await api.mediaDataURL({ id: b.media.id, file: f });
+      if (!url) return [f, null];
+      return new Promise((res) => {
+        const im = new Image();
+        im.onload = () => res([f, im]);
+        im.onerror = () => res([f, null]);
+        im.src = url;
+      });
+    }));
+    const out = {};
+    pairs.forEach(([f, im]) => { if (im) out[f] = im; });
+    return out;
+  }
+  async function exportPlanets() {
+    PS.closePopovers(null);
+    const b = board(); if (!b) { toast('Open a board first'); return; }
+    const m = byId(b); const kids = kidsOf(b); const order = bookOrder(b);
+    toast('Building the PDF…');
+    const pics = await loadImages(b, m);
+    const M = PG.m; const CW = PG.w - M * 2; const BOT = PG.h - M - 26;
+    const k = CW / GAL_REF;
+    const pages = []; const firstPage = {};
+    let g = null; let y = M;
+    const newPage = () => {
+      const c = document.createElement('canvas'); c.width = PG.w; c.height = PG.h;
+      g = c.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, PG.w, PG.h);
+      g.textBaseline = 'top';
+      pages.push({ canvas: c, ctx: g, links: [] });
+      y = M;
+    };
+    const link = (x0, y0, w, h, target) => pages[pages.length - 1].links.push(Object.assign({ x: x0, y: y0, w, h }, target));
+    const font = (sz, wt) => { g.font = `${wt || 400} ${sz}px "Segoe UI", system-ui, sans-serif`; };
+    const room = (h) => { if (y + h > BOT) newPage(); };
+    const wrap = (text, width) => {
+      const out = [];
+      String(text == null ? '' : text).split(/\r?\n/).forEach((raw) => {
+        const words = raw.split(/\s+/).filter(Boolean);
+        if (!words.length) { out.push(''); return; }
+        let line = words[0];
+        for (let w = 1; w < words.length; w++) {
+          const t = line + ' ' + words[w];
+          if (g.measureText(t).width <= width) line = t; else { out.push(line); line = words[w]; }
+        }
+        out.push(line);
+      });
+      return out;
+    };
+    const para = (text, sz, wt, color, after) => {
+      font(sz, wt);
+      const lead = Math.round(sz * 1.45);
+      wrap(text, CW).forEach((ln) => { room(lead); font(sz, wt); g.fillStyle = color; g.fillText(ln, M, y); y += lead; });
+      y += after || 0;
+    };
+    const roundRect = (x0, y0, w, h, r) => {
+      g.beginPath();
+      g.moveTo(x0 + r, y0); g.arcTo(x0 + w, y0, x0 + w, y0 + h, r); g.arcTo(x0 + w, y0 + h, x0, y0 + h, r);
+      g.arcTo(x0, y0 + h, x0, y0, r); g.arcTo(x0, y0, x0 + w, y0, r); g.closePath();
+    };
+    const card = (h, fill) => { room(h); g.fillStyle = fill || '#f4f5fa'; roundRect(M, y, CW, h, 10); g.fill(); };
+
+    order.forEach((id) => {
+      const i = m[id]; if (!i) return;
+      newPage();
+      firstPage[id] = pages.length - 1;
+      // where this idea sits
+      font(17, 400); g.fillStyle = '#8a8fa8';
+      g.fillText(wrap(pathOf(id, m).map((p) => m[p].title).join('  ›  '), CW)[0] || '', M, y); y += 30;
+      para(i.title || 'Untitled', 42, 700, '#15172a', 6);
+      font(16, 600); g.fillStyle = '#6f748d';
+      g.fillText(`${(TAGS[i.tag] || TAGS.none)[0]}   ·   ${STATUS[i.status] || STATUS.idea}`, M, y);
+      y += 34;
+      // jump to the ideas around this one
+      const parent = i.parents[0] ? m[i.parents[0]] : null;
+      const chips = [];
+      if (parent) chips.push({ t: '↑  ' + parent.title, id: parent.id });
+      (kids[id] || []).forEach((c) => chips.push({ t: '↓  ' + m[c].title, id: c }));
+      (parent ? (kids[parent.id] || []) : []).forEach((s) => { if (s !== id) chips.push({ t: '→  ' + m[s].title, id: s }); });
+      if (chips.length) {
+        font(16, 600);
+        let cx = M;
+        chips.forEach((ch) => {
+          const label = ch.t.length > 38 ? ch.t.slice(0, 37) + '…' : ch.t;
+          const w = Math.round(g.measureText(label).width) + 26;
+          if (cx + w > M + CW) { cx = M; y += 38; }
+          room(38);
+          font(16, 600);
+          g.fillStyle = '#eef0fb'; roundRect(cx, y, w, 30, 15); g.fill();
+          g.fillStyle = '#39406e'; g.fillText(label, cx + 13, y + 7);
+          link(cx, y, w, 30, { idea: ch.id });
+          cx += w + 8;
+        });
+        y += 46;
+      }
+      if (i.text && i.text.trim()) para(i.text, 21, 400, '#2a2d44', 20);
+
+      (i.blocks || []).forEach((blk) => {
+        if (blk.k === 'gallery') {
+          const gap = Math.round((blk.gap == null ? GAL_GAP : blk.gap) * k);
+          const items = blk.items || [];
+          let row = []; let rowW = 0;
+          const sized = (it) => {
+            if (it.t === 'text') {
+              const w = Math.min(CW, it.w ? Math.round(it.w * k) : CW);
+              font(20, 700);
+              const lines = wrap(it.text || '', w);
+              return { it, w, h: Math.max(28, lines.length * 29), lines };
+            }
+            const im = pics[it.file];
+            const w = Math.min(CW, Math.round((it.w || GAL_W) * k));
+            const ar = im ? im.naturalWidth / Math.max(1, im.naturalHeight) : 1.5;
+            return { it, w, h: Math.round(w / ar), im };
+          };
+          // A row is never cut in half: it shrinks a little to use the space left on the
+          // page, and only moves to the next page when too little is left.
+          const flush = () => {
+            if (!row.length) return;
+            let hi = Math.max.apply(null, row.map((s) => s.h));
+            const full = BOT - M - 12;
+            let scale = 1;
+            if (hi > BOT - y - 12) {
+              const left = BOT - y - 12;
+              if (left >= full * 0.55) { scale = left / hi; hi = left; }
+              else { newPage(); if (hi > full) { scale = full / hi; hi = full; } }
+            }
+            let cx = M;
+            row.forEach((s) => {
+              const w = Math.round(s.w * scale); const h = Math.round(s.h * scale);
+              if (s.it.t === 'text') {
+                font(Math.round(20 * scale), 700); g.fillStyle = '#15172a';
+                s.lines.forEach((ln, n) => g.fillText(ln, cx, y + n * Math.round(29 * scale)));
+              } else if (s.im) {
+                g.drawImage(s.im, cx, y, w, h);
+              } else {
+                g.fillStyle = '#eceef6'; roundRect(cx, y, w, h, 8); g.fill();
+                font(15, 600); g.fillStyle = '#8a8fa8'; g.fillText('Image missing', cx + 12, y + 12);
+              }
+              cx += w + gap;
+            });
+            y += hi + 12;
+            row = []; rowW = 0;
+          };
+          items.forEach((it) => {
+            const s = sized(it);
+            if (it.br) flush();
+            if (row.length && rowW + gap + s.w > CW) flush();
+            row.push(s); rowW += (row.length > 1 ? gap : 0) + s.w;
+          });
+          flush();
+          y += 10;
+          return;
+        }
+        if (blk.k === 'image') {
+          const im = pics[blk.file];
+          if (!im) return;
+          const w = Math.min(CW, Math.round(GAL_W * k));
+          const h = Math.round(w / (im.naturalWidth / Math.max(1, im.naturalHeight)));
+          room(h + 12); g.drawImage(im, M, y, w, h); y += h + 12;
+          return;
+        }
+        if (blk.k === 'list') {
+          (blk.items || []).forEach((it) => {
+            room(32);
+            g.strokeStyle = '#8a8fa8'; g.lineWidth = 2; roundRect(M + 1, y + 3, 20, 20, 5); g.stroke();
+            if (it.done) {
+              g.strokeStyle = '#2f7d4f'; g.lineWidth = 3;
+              g.beginPath(); g.moveTo(M + 6, y + 13); g.lineTo(M + 10, y + 18); g.lineTo(M + 17, y + 8); g.stroke();
+            }
+            font(19, 400); g.fillStyle = it.done ? '#7a7f96' : '#2a2d44';
+            g.fillText(wrap(it.t || '', CW - 36)[0] || '', M + 34, y + 3);
+            y += 30;
+          });
+          y += 12;
+          return;
+        }
+        if (blk.k === 'link') {
+          room(34);
+          font(19, 600); g.fillStyle = '#2b49c9';
+          const label = wrap(blk.label || blk.url || '', CW)[0] || '';
+          g.fillText(label, M, y);
+          const w = Math.round(g.measureText(label).width);
+          g.fillRect(M, y + 24, w, 1);
+          link(M, y - 2, w, 30, { url: blk.url || '' });
+          y += 38;
+          return;
+        }
+        if (blk.k === 'audio' || blk.k === 'video') {
+          card(56);
+          font(17, 600); g.fillStyle = '#4a4f6b';
+          const what = blk.k === 'audio' ? (blk.voice ? 'Voice note' : 'Audio') : 'Video';
+          g.fillText(showNames() ? `${what} · ${blk.name || blk.file}` : what, M + 46, y + 19);
+          g.fillStyle = '#6f748d';
+          g.beginPath(); g.moveTo(M + 20, y + 18); g.lineTo(M + 34, y + 27); g.lineTo(M + 20, y + 36); g.closePath(); g.fill();
+          y += 68;
+        }
+      });
+    });
+
+    // footers, then the link targets, which are only known once every page exists
+    const total = pages.length;
+    pages.forEach((p, n) => {
+      const x = p.ctx;
+      x.font = '400 15px "Segoe UI", system-ui, sans-serif';
+      x.fillStyle = '#a0a4b8'; x.textBaseline = 'alphabetic';
+      x.fillText(b.name, M, PG.h - 40);
+      const t = `${n + 1} / ${total}`;
+      x.fillText(t, PG.w - M - x.measureText(t).width, PG.h - 40);
+    });
+    const out = [];
+    for (let n = 0; n < pages.length; n++) {
+      const p = pages[n];
+      const blob = await new Promise((res) => p.canvas.toBlob(res, 'image/jpeg', 0.9));
+      out.push({
+        w: PG.w, h: PG.h, wpt: 595.28, hpt: 841.89, jpeg: new Uint8Array(await blob.arrayBuffer()),
+        links: p.links.map((L) => (L.idea ? { x: L.x, y: L.y, w: L.w, h: L.h, page: firstPage[L.idea] } : L))
+          .filter((L) => L.url || L.page != null),
+      });
+    }
+    const name = b.name.replace(/[\\/:*?"<>|]/g, '_');
+    const r = await api.savePDFPages({ defaultName: `${name} planets.pdf`, pages: out });
+    if (r) toast(`Exported ${total} pages to ${r.split(/[\\/]/).pop()}`);
+  }
+
+  // ---------- the whole board as one web page ----------
+  // Everything travels inside the file, so it opens from a phone with no Pictor and no network.
+  function videoPoster(url) {
+    return new Promise((res) => {
+      const v = document.createElement('video');
+      v.preload = 'auto'; v.muted = true; v.playsInline = true;
+      let done = false;
+      const finish = (val) => { if (done) return; done = true; v.removeAttribute('src'); res(val); };
+      v.onloadeddata = () => { try { v.currentTime = Math.min(1.5, (v.duration || 3) / 3); } catch (err) { finish(null); } };
+      v.onseeked = () => {
+        try {
+          const c = document.createElement('canvas');
+          const vw = v.videoWidth || 640; const vh = v.videoHeight || 360;
+          c.width = Math.min(720, vw); c.height = Math.round(c.width * vh / vw);
+          c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+          finish(c.toDataURL('image/jpeg', 0.82));
+        } catch (err) { finish(null); }
+      };
+      v.onerror = () => finish(null);
+      setTimeout(() => finish(null), 20000);
+      v.src = url;
+    });
+  }
+  const PAGE_CSS = `
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7fb;color:#1b1d2e;font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
+.wrap{max-width:920px;margin:0 auto;padding:24px 18px 80px}
+header.top{border-bottom:1px solid #dcdfee;padding-bottom:18px;margin-bottom:22px}
+header.top h1{margin:0 0 6px;font-size:30px}
+.sub{margin:0;color:#6f748d;font-size:14px}
+.toc{margin:0 0 30px;padding:14px 16px;background:#fff;border:1px solid #e3e6f3;border-radius:14px}
+.toc h2{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#8a8fa8}
+.toc ul{margin:0;padding-left:18px}
+.toc li{margin:2px 0}
+.toc a{color:#2b49c9;text-decoration:none}
+.toc a:hover{text-decoration:underline}
+section.idea{background:#fff;border:1px solid #e3e6f3;border-radius:16px;padding:22px 22px 26px;margin:0 0 22px;scroll-margin-top:14px}
+.crumb{color:#8a8fa8;font-size:13px;margin-bottom:6px}
+section.idea h2{margin:0 0 6px;font-size:26px}
+.meta{color:#6f748d;font-size:13px;font-weight:600;margin-bottom:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{display:inline-block;padding:6px 13px;border-radius:999px;background:#eef0fb;color:#39406e;font-size:14px;font-weight:600;text-decoration:none}
+.chip:hover{background:#dfe3fa}
+.body{white-space:pre-wrap;margin:0 0 18px}
+.gal{display:flex;flex-wrap:wrap;align-items:flex-start;margin:0 0 18px}
+.gal .it{flex:none;max-width:100%;margin:0}
+.gal .it img{display:block;width:100%;height:auto;border-radius:10px}
+.gal .cap{color:#8a8fa8;font-size:12px;margin-top:4px;word-break:break-word}
+.gal .txt{display:flex;align-items:center}
+.gal .txt h3{margin:4px 0;font-size:19px}
+.br{flex:0 0 100%;width:100%;height:0}
+.ck{display:flex;gap:10px;align-items:flex-start;margin:6px 0}
+.ck input{width:20px;height:20px;margin:1px 0 0;accent-color:#3b49a8;flex:none}
+.ck.on span{color:#7a7f96;text-decoration:line-through}
+.lnk{display:inline-block;margin:6px 0;color:#2b49c9;font-weight:600;word-break:break-all}
+.media{margin:12px 0}
+.media audio,.media video{width:100%;max-width:560px;display:block;border-radius:10px}
+.media .lbl{color:#6f748d;font-size:13px;font-weight:600;margin-bottom:5px}
+.vidoff img{width:100%;max-width:560px;border-radius:10px;display:block}
+.vidoff .note{color:#8a6a3a;background:#fdf3e2;border-radius:8px;padding:6px 10px;font-size:13px;display:inline-block;margin-top:6px}
+.miss{color:#8a8fa8;font-size:13px}
+@media print{body{background:#fff}section.idea{break-inside:avoid;border:0}}
+`;
+  const PAGE_JS = `
+(function(){
+  var key='pictor:'+document.title+':checks';
+  var saved={};
+  try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
+  var boxes=document.querySelectorAll('input[type=checkbox][data-k]');
+  for(var i=0;i<boxes.length;i++){(function(b){
+    if(Object.prototype.hasOwnProperty.call(saved,b.dataset.k)) b.checked=!!saved[b.dataset.k];
+    b.parentNode.classList.toggle('on',b.checked);
+    b.addEventListener('change',function(){
+      b.parentNode.classList.toggle('on',b.checked);
+      saved[b.dataset.k]=b.checked;
+      try{localStorage.setItem(key,JSON.stringify(saved))}catch(e){}
+    });
+  })(boxes[i]);}
+})();
+`;
+  async function exportPage() {
+    PS.closePopovers(null);
+    const b = board(); if (!b) { toast('Open a board first'); return; }
+    let withVideo = true;
+    const go = await modal({
+      title: 'Export as a web page',
+      html: `<div class="small">One .html file that holds the whole board: photos, voice notes, checklists and links, with jumps between ideas. It opens in any browser, on this PC or on a phone, with no Pictor and no internet.</div>
+        <label class="exopt"><input type="checkbox" id="exVid" checked> Include the videos<small>They travel inside the file, so it grows by about a third of what they weigh. Left out, each video shows a still frame instead.</small></label>`,
+      onOpen: (back) => { const c = back.querySelector('#exVid'); c.addEventListener('change', () => { withVideo = c.checked; }); },
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Export', value: 'go', primary: true }],
+    });
+    if (!go) return;
+    toast('Building the web page…');
+    const m = byId(b); const kids = kidsOf(b); const order = bookOrder(b);
+    const url = (file, as) => api.mediaDataURL({ id: b.media.id, file, as });
+    const names = showNames();
+    const lbl = (what, n) => (names && n ? `${what} · ${esc(n)}` : what);
+    const out = [];
+    const title = esc(b.name);
+    out.push(`<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n<style>${PAGE_CSS}</style>\n</head>\n<body>\n<div class="wrap">`);
+    out.push(`<header class="top"><h1>${title}</h1><p class="sub">${order.length} idea${order.length === 1 ? '' : 's'} · exported from Pictor on ${new Date().toLocaleDateString()}</p></header>`);
+    out.push('<nav class="toc"><h2>Ideas</h2><ul>');
+    order.forEach((id) => {
+      const depth = Math.max(0, pathOf(id, m).length - 1);
+      out.push(`<li style="margin-left:${depth * 16}px"><a href="#idea-${esc(id)}">${esc(m[id].title || 'Untitled')}</a></li>`);
+    });
+    out.push('</ul></nav>');
+
+    for (const id of order) {
+      const i = m[id];
+      out.push(`<section class="idea" id="idea-${esc(id)}">`);
+      out.push(`<div class="crumb">${pathOf(id, m).map((p) => esc(m[p].title)).join(' › ')}</div>`);
+      out.push(`<h2>${esc(i.title || 'Untitled')}</h2>`);
+      out.push(`<div class="meta">${esc((TAGS[i.tag] || TAGS.none)[0])} &middot; ${esc(STATUS[i.status] || STATUS.idea)}</div>`);
+      const parent = i.parents[0] ? m[i.parents[0]] : null;
+      const chips = [];
+      if (parent) chips.push(['↑', parent]);
+      (kids[id] || []).forEach((c) => chips.push(['↓', m[c]]));
+      (parent ? (kids[parent.id] || []) : []).forEach((s) => { if (s !== id) chips.push(['→', m[s]]); });
+      if (chips.length) out.push(`<div class="chips">${chips.map(([a, t]) => `<a class="chip" href="#idea-${esc(t.id)}">${a}&nbsp; ${esc(t.title)}</a>`).join('')}</div>`);
+      if (i.text && i.text.trim()) out.push(`<p class="body">${esc(i.text)}</p>`);
+
+      for (const blk of (i.blocks || [])) {
+        if (blk.k === 'gallery') {
+          const gap = blk.gap == null ? GAL_GAP : blk.gap;
+          out.push(`<div class="gal" style="gap:${gap}px">`);
+          for (const it of (blk.items || [])) {
+            if (it.br) out.push('<div class="br"></div>');
+            if (it.t === 'text') {
+              out.push(`<div class="it txt" style="width:${it.w ? Math.round(it.w) + 'px' : '100%'}"><h3>${esc(it.text || '')}</h3></div>`);
+              continue;
+            }
+            const src = await url(it.file);
+            out.push(`<figure class="it" style="width:${Math.round(it.w || GAL_W)}px">${src ? `<img src="${src}" alt="${esc(it.name || '')}" loading="lazy">` : '<div class="miss">Image missing</div>'}${names ? `<figcaption class="cap">${esc(it.name || '')}</figcaption>` : ''}</figure>`);
+          }
+          out.push('</div>');
+        } else if (blk.k === 'image') {
+          const src = await url(blk.file);
+          if (src) out.push(`<div class="gal"><figure class="it" style="width:${GAL_W}px"><img src="${src}" alt="${esc(blk.name || '')}" loading="lazy"></figure></div>`);
+        } else if (blk.k === 'list') {
+          out.push((blk.items || []).map((it, n) => `<label class="ck${it.done ? ' on' : ''}"><input type="checkbox" data-k="${esc(id)}:${esc(blk.id)}:${n}"${it.done ? ' checked' : ''}><span>${esc(it.t || '')}</span></label>`).join(''));
+        } else if (blk.k === 'link') {
+          out.push(`<a class="lnk" href="${esc(blk.url || '')}" target="_blank" rel="noopener">${esc(blk.label || blk.url || '')}</a>`);
+        } else if (blk.k === 'audio') {
+          const src = await url(blk.file, 'audio');
+          out.push(`<div class="media"><div class="lbl">${lbl(blk.voice ? 'Voice note' : 'Audio', blk.name || blk.file)}</div>${src ? `<audio controls preload="metadata" src="${src}"></audio>` : '<div class="miss">Audio missing</div>'}</div>`);
+        } else if (blk.k === 'video') {
+          const src = await url(blk.file, 'video');
+          const poster = src ? await videoPoster(src) : null;
+          if (src && withVideo) {
+            out.push(`<div class="media"><div class="lbl">${lbl('Video', blk.name || blk.file)}</div><video controls preload="metadata"${poster ? ` poster="${poster}"` : ''} src="${src}"></video></div>`);
+          } else {
+            out.push(`<div class="media vidoff"><div class="lbl">${lbl('Video', blk.name || blk.file)}</div>${poster ? `<img src="${poster}" alt="Still frame of the video">` : '<div class="miss">No preview</div>'}<div class="note">The video itself was left out of this file. It is in the board.</div></div>`);
+          }
+        }
+      }
+      out.push('</section>');
+    }
+    out.push(`</div>\n<script>${PAGE_JS}<\/script>\n</body>\n</html>\n`);
+    const bytes = new TextEncoder().encode(out.join('\n'));
+    const name = b.name.replace(/[\\/:*?"<>|]/g, '_');
+    const r = await api.saveBytes({ defaultName: `${name}.html`, filters: [{ name: 'Web page', extensions: ['html'] }], data: bytes });
+    if (r) toast(`Exported ${(bytes.length / 1048576).toFixed(1)} MB to ${r.split(/[\\/]/).pop()}`);
+  }
+
   async function exportMap(kind) {
+    if (kind === 'planets') return exportPlanets();
+    if (kind === 'page') return exportPage();
     PS.closePopovers(null);
     const b = board(); if (!b) { toast('Open a board first'); return; }
     const name = b.name.replace(/[\\/:*?"<>|]/g, '_');
@@ -1827,6 +2278,8 @@
       const lr = t.closest('[data-li-rm]'); if (lr) { const [id, k] = lr.dataset.liRm.split(':'); blockEdit(id, (blk) => { blk.items.splice(+k, 1); }); return true; }
       const ga = t.closest('[data-gal-add]'); if (ga) { addToGallery(ga.dataset.galAdd); return true; }
       const ge = t.closest('[data-gal-even]'); if (ge) { galEven(ge.dataset.galEven); return true; }
+      const gt = t.closest('[data-gal-text]'); if (gt) { galAddText(gt.dataset.galText); return true; }
+      const gb = t.closest('[data-gal-br]'); if (gb) { galBreak(gb.dataset.galBr); return true; }
       const gg = t.closest('[data-gal-gap]'); if (gg) { const [id, v] = gg.dataset.galGap.split(':'); galSetGap(id, +v); return true; }
       const gf = t.closest('[data-gal-full]'); if (gf) { galFull(gf.dataset.galFull); return true; }
       const gr = t.closest('[data-gal-rm]'); if (gr) { galRemove(gr.dataset.galRm); return true; }
@@ -1835,6 +2288,16 @@
     };
     $('#sbPlanet').addEventListener('click', onBlocks);
     $('#sbPlanet').addEventListener('pointerdown', galPointerDown);
+    // Typing in an image box writes straight to the board: redrawing here would lose the caret.
+    $('#sbPlanet').addEventListener('input', (e) => {
+      const el = e.target.closest('[data-gt]'); if (!el) return;
+      const b = board(); const g = galItem(b, el.dataset.gt); if (!g) return;
+      const key = 'gal' + el.dataset.gt;
+      if (typingUndo !== key) { pushUndo(b); typingUndo = key; }
+      g.it.text = el.value;
+      markDirty(b);
+      autoGrow(el, 30);
+    });
     $('#sbInsp').addEventListener('click', (e) => { if (onBlocks(e)) e.stopImmediatePropagation(); }, true);
     $('#sbPlanet').addEventListener('change', (e) => {
       const tg = e.target.closest('[data-li-toggle]');

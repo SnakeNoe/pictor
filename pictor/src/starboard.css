@@ -197,7 +197,7 @@
 .pl-video { width: 100%; max-height: 420px; border-radius: 8px; background: #000; }
 
 /* image box: photos flow and wrap, each one keeps its own width */
-.gal { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; touch-action: none; }
+.gal { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; touch-action: none; }
 .gal-it { position: relative; flex: none; margin: 0; min-width: 80px; border-radius: 8px; }
 .gal-it img { display: block; width: 100%; height: auto; border-radius: 8px; background: rgba(0, 0, 0, .2); cursor: pointer; -webkit-user-drag: none; user-select: none; }
 .gal-it:hover { outline: 2px solid var(--sb-accent); outline-offset: 2px; }
@@ -219,11 +219,19 @@
 .gal-h.sw::after { left: 5px; bottom: 5px; border-right: 0; border-top: 0; border-bottom-left-radius: 3px; }
 .gal-h.se::after { right: 5px; bottom: 5px; border-left: 0; border-top: 0; border-bottom-right-radius: 3px; }
 .gal-br { flex: 0 0 100%; width: 100%; height: 0; margin: 0; }
+.gal-h.e { top: 0; bottom: 0; right: -8px; width: 14px; height: auto; cursor: ew-resize; }
+.gal-h.e::after { right: 5px; top: 50%; width: 4px; height: 26px; margin-top: -13px; border: 0; border-radius: 3px; background: var(--sb-accent); filter: none; }
+.gal-drop { position: fixed; z-index: 95; border-radius: 3px; background: var(--sb-accent, #8b8bff); box-shadow: 0 0 10px var(--sb-accent, #8b8bff); pointer-events: none; }
+.gal-ghost { position: fixed; z-index: 96; width: 120px; max-height: 120px; overflow: hidden; transform: translate(-30%, -30%) rotate(-3deg); border-radius: 8px; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); pointer-events: none; opacity: .92; background: rgba(20, 22, 44, .95); color: #fff; font-size: 13px; font-weight: 600; padding: 0; }
+.gal-ghost:not(:has(img)) { width: auto; max-width: 260px; padding: 8px 12px; white-space: nowrap; text-overflow: ellipsis; }
+.gal-ghost img { display: block; width: 100%; height: auto; }
+body.gal-moving, body.gal-moving * { cursor: grabbing !important; user-select: none; }
 .gal-txt { display: flex; align-items: center; gap: 8px; }
 .gal-txt:hover, .gal-txt.dragging { outline: none; }
-.gal-grip { flex: none; cursor: grab; opacity: .45; font-size: 15px; letter-spacing: -3px; user-select: none; padding: 0 2px; }
+.gal-grip { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; width: 26px; margin-left: -4px; border-radius: 6px; cursor: grab; opacity: .45; font-size: 16px; letter-spacing: -3px; user-select: none; }
+.gal-grip:hover { background: rgba(128, 128, 150, .18); }
 .gal-txt:hover .gal-grip { opacity: .9; }
-.gal-txt-in { flex: 1; min-width: 0; box-sizing: border-box; padding: 5px 9px; border: 1px dashed transparent; border-radius: 8px; background: transparent; color: inherit; font-family: inherit; font-size: 17px; font-weight: 600; line-height: 1.4; resize: none; overflow: hidden; }
+.gal-txt-in { flex: 1; min-width: 0; box-sizing: border-box; padding: 5px 9px; margin-right: 10px; border: 1px dashed transparent; border-radius: 8px; background: transparent; color: inherit; font-family: inherit; font-size: 17px; font-weight: 600; line-height: 1.4; resize: none; overflow: hidden; }
 .gal-txt-in:hover { border-color: var(--sb-line); }
 .gal-txt-in:focus { border-color: var(--sb-accent); outline: none; }
 .gal-tools button.on { background: var(--sb-accent); border-color: var(--sb-accent); color: #111; }

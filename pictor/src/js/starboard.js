@@ -633,6 +633,7 @@
       <div class="pl-nav"><span style="font-size:12px;opacity:.7;margin-right:4px">Go to</span>${nav || '<span style="font-size:12px;opacity:.6">No connected ideas yet</span>'}<span style="flex:1"></span><button class="pl-go" data-back="1">← Back to the map</button></div>
     </article>`;
     autoGrow($('#plText'));
+    document.querySelectorAll('#sbPlanet .gal-txt-in').forEach((t) => autoGrow(t, 30));
   }
   // Text starts one line tall and grows with what is written in it.
   function autoGrow(t, min) { if (!t) return; t.style.height = 'auto'; t.style.height = Math.max(min || 44, t.scrollHeight + 4) + 'px'; }
@@ -652,15 +653,22 @@
     const strOpts = b.data.ideas.filter((o) => o.id !== i.id).map((o) => `<option value="${o.id}">${esc(o.title || 'Untitled idea')}</option>`).join('');
     const strings = b.data.strings.filter((s) => s.a === i.id || s.b === i.id);
     const loose = isLoose(i);
+    // In Planet the idea is open in the middle with its own title, text and Add
+    // bar, so the panel leaves those out.
+    const pl = st.level === 'planet';
+    const ch = kids[i.id] || [];
     $('#sbInsp').innerHTML = `
       <div class="h"><span>Idea</span>${i.id === 'r' ? '<span style="font-size:11px;opacity:.6;font-weight:400">Start of the board</span>' : ''}</div>
-      <label class="lbl" for="sbiTitle">Title</label>
+      ${pl ? '' : `<label class="lbl" for="sbiTitle">Title</label>
       <input class="fld" id="sbiTitle" value="${esc(i.title)}" placeholder="Every idea needs a title">
       <label class="lbl" for="sbiText">Text</label>
-      <textarea class="fld" id="sbiText" rows="1" placeholder="Write about this idea…">${esc(i.text)}</textarea>
+      <textarea class="fld" id="sbiText" rows="1" placeholder="Write about this idea…">${esc(i.text)}</textarea>`}
+      ${pl && ch.length > 1 ? `<div class="lbl">${i.id === 'r' ? 'Chapter order' : 'Order of its children'}</div>
+      <div class="hint">The web page shows them in this order, and so does Tidy up.</div>
+      ${ch.map((c, n) => `<div class="row-item"><span style="opacity:.6;font-size:11px;min-width:16px">${n + 1}</span><span class="grow">${esc(m[c].title || 'Untitled idea')}</span><button class="tiny" data-kid-move="${c}:-1" ${n === 0 ? 'disabled' : ''} aria-label="Move earlier" title="Move earlier">↑</button><button class="tiny" data-kid-move="${c}:1" ${n === ch.length - 1 ? 'disabled' : ''} aria-label="Move later" title="Move later">↓</button></div>`).join('')}` : ''}
       <div class="lbl">Content</div>
-      ${(i.blocks || []).map((blk, n) => `<div class="row-item"><span class="grow">${esc(blockLabel(blk))}</span><button class="tiny" data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button class="tiny" data-blk-down="${blk.id}" ${n === i.blocks.length - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button class="tiny" data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></div>`).join('') || '<div class="hint">Add images, videos, audio, voice notes, checklists or links. Double-click the idea to see them big.</div>'}
-      ${addBarHTML('insp')}
+      ${(i.blocks || []).map((blk, n) => `<div class="row-item"><span class="grow">${esc(blockLabel(blk))}</span><button class="tiny" data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button class="tiny" data-blk-down="${blk.id}" ${n === i.blocks.length - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button class="tiny" data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></div>`).join('') || `<div class="hint">${pl ? 'Nothing yet. Add images, videos, audio, voice notes, checklists or links in the middle.' : 'Add images, videos, audio, voice notes, checklists or links. Double-click the idea to see them big.'}</div>`}
+      ${pl ? '' : addBarHTML('insp')}
       <div class="lbl">Status</div>
       <div class="pills">${Object.keys(STATUS).map((k) => `<button class="pill${i.status === k ? ' on' : ''}" data-status="${k}">${STATUS[k]}</button>`).join('')}</div>
       <div class="lbl">Tag</div>
@@ -681,7 +689,7 @@
         <button class="act" id="sbiSibMake">Create sibling</button></div>
       <div class="hint">Drag the dot under an idea onto another idea to connect them, or onto empty space to create a child. Double-click an idea to open it.</div>
       <button class="danger" id="sbiTrash" ${i.id === 'r' ? 'disabled' : ''}>Move to Trash</button>`;
-    autoGrow($('#sbiText'), 34);
+    if (!pl) autoGrow($('#sbiText'), 34);
   }
 
   // ================= actions =================
@@ -1323,11 +1331,13 @@
     const rowBtn = `<button class="${it.br ? 'on' : ''}" data-gal-br="${id}" title="${it.br ? 'Let it sit on the row above' : 'Start a new row here'}">↵</button>`;
     const rm = `<button data-gal-rm="${id}" aria-label="Remove" title="Remove">×</button>`;
     const handles = ['nw', 'ne', 'sw', 'se'].map((c) => `<button class="gal-h ${c}" data-gal-rs="${id}:${c}" aria-label="Resize ${esc(it.name || 'item')}" title="Drag to resize"></button>`).join('');
+    // Text grows as tall as its lines; only its width changes, from the right edge.
     if (it.t === 'text') {
       return `${brk}<figure class="gal-it gal-txt" data-gi="${id}" style="width:${it.w ? Math.round(it.w) + 'px' : '100%'}">
         <span class="gal-grip" title="Drag to move" aria-hidden="true">⠿</span>
         <textarea class="gal-txt-in" data-gt="${id}" rows="1" placeholder="Title or note…" aria-label="Text in the image box">${esc(it.text || '')}</textarea>
-        <span class="gal-tools"><button data-gal-full="${id}" title="Make it fill the row">Full row</button>${rowBtn}${rm}</span>${handles}</figure>`;
+        <span class="gal-tools"><button data-gal-full="${id}" title="Make it fill the row">Full row</button>${rowBtn}${rm}</span>
+        <button class="gal-h e" data-gal-rs="${id}:e" aria-label="Change the width of the text" title="Drag to the left to make it narrower"></button></figure>`;
     }
     return `${brk}<figure class="gal-it" data-gi="${id}" style="width:${Math.round(it.w || GAL_W)}px">
       <img src="${mediaURL(b, it.file)}" alt="${esc(it.name || '')}" draggable="false">
@@ -1355,7 +1365,7 @@
       <button data-add="record" class="${recording}">${rec ? '■ Stop recording' : '● Voice note'}</button><button data-add="list">Checklist</button><button data-add="link">Link</button></div>`;
   }
   function blockHTML(b, blk, n, total) {
-    const tools = `<span class="pl-btools"><button data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button data-blk-down="${blk.id}" ${n === total - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></span>`;
+    const tools = `<span class="pl-btools">${blk.k === 'link' ? `<button data-link-edit="${blk.id}" aria-label="Edit link" title="Edit link">✎</button>` : ''}<button data-blk-up="${blk.id}" ${n === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button><button data-blk-down="${blk.id}" ${n === total - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button><button data-blk-rm="${blk.id}" aria-label="Remove" title="Remove">×</button></span>`;
     const src = blk.file ? mediaURL(b, blk.file) : '';
     let body = '';
     if (blk.k === 'gallery') {
@@ -1423,21 +1433,55 @@
     edit((bb) => { const i = byId(bb)[bb.sel]; i.blocks = i.blocks || []; id = 'b' + bb.data.nid++; i.blocks.push({ id, k: 'list', items: [{ t: '', done: false }] }); });
     const el = $(`[data-li-edit="${id}:0"]`); if (el) el.focus();
   }
+  // Asks for a web address and a name; returns { url, label } or null.
+  async function linkDialog(title, okLabel, url = '', label = '') {
+    linkModal = null;
+    const v = await modal({
+      title,
+      html: `<label class="small">Web address<input id="lkUrl" class="sb-menu-input" style="width:100%;margin-top:4px" placeholder="https://…" value="${esc(url)}"></label><label class="small" style="display:block;margin-top:10px">Name (optional)<input id="lkLabel" class="sb-menu-input" style="width:100%;margin-top:4px" value="${esc(label)}"></label>`,
+      buttons: [{ label: 'Cancel', value: null }, { label: okLabel, value: 'ok', primary: true }],
+      onOpen: (el) => {
+        const u = el.querySelector('#lkUrl'), l = el.querySelector('#lkLabel');
+        el.dataset.url = u.value; el.dataset.label = l.value;
+        u.focus(); u.select();
+        el.addEventListener('input', () => { el.dataset.url = u.value; el.dataset.label = l.value; });
+        linkModal = el;
+      },
+    });
+    if (v !== 'ok' || !linkModal) return null;
+    let u = (linkModal.dataset.url || '').trim();
+    if (!u) return null;
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    return { url: u, label: (linkModal.dataset.label || '').trim() };
+  }
   async function addLink() {
     const b = board(); if (!b) return;
-    const v = await modal({
-      title: 'Add a link',
-      html: '<label class="small">Web address<input id="lkUrl" class="sb-menu-input" style="width:100%;margin-top:4px" placeholder="https://…"></label><label class="small" style="display:block;margin-top:10px">Name (optional)<input id="lkLabel" class="sb-menu-input" style="width:100%;margin-top:4px"></label>',
-      buttons: [{ label: 'Cancel', value: null }, { label: 'Add link', value: 'ok', primary: true }],
-      onOpen: (el) => { const u = el.querySelector('#lkUrl'); u.focus(); el.addEventListener('input', () => { el.dataset.url = u.value; el.dataset.label = el.querySelector('#lkLabel').value; }); linkModal = el; },
+    const r = await linkDialog('Add a link', 'Add link');
+    if (!r) return;
+    if (!b.sel) addLoose(r.label || r.url);
+    edit((bb) => { const i = byId(bb)[bb.sel]; i.blocks = i.blocks || []; i.blocks.push({ id: 'b' + bb.data.nid++, k: 'link', url: r.url, label: r.label }); });
+  }
+  async function editLink(blkId) {
+    const b = board(); if (!b) return;
+    const i = blockOwner(b, blkId); if (!i) return;
+    const blk = i.blocks.find((x) => x.id === blkId); if (!blk) return;
+    const r = await linkDialog('Edit link', 'Save', blk.url || '', blk.label || '');
+    if (!r) return;
+    blockEdit(blkId, (x) => { x.url = r.url; x.label = r.label; });
+  }
+  // Moves an idea before or after its neighbour among its parent's children.
+  // Children keep the order they have in the board's list of ideas.
+  function moveChild(id, dir) {
+    edit((b) => {
+      const p = byId(b)[id].parents[0];
+      const sibs = kidsOf(b)[p] || [];
+      const other = sibs[sibs.indexOf(id) + dir];
+      if (!other) return;
+      const list = b.data.ideas;
+      const idea = list.splice(list.findIndex((x) => x.id === id), 1)[0];
+      const at = list.findIndex((x) => x.id === other);
+      list.splice(dir < 0 ? at : at + 1, 0, idea);
     });
-    if (v !== 'ok' || !linkModal) return;
-    let url = (linkModal.dataset.url || '').trim();
-    const label = (linkModal.dataset.label || '').trim();
-    if (!url) return;
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    if (!b.sel) addLoose(label || url);
-    edit((bb) => { const i = byId(bb)[bb.sel]; i.blocks = i.blocks || []; i.blocks.push({ id: 'b' + bb.data.nid++, k: 'link', url, label }); });
   }
   let linkModal = null;
 
@@ -1600,7 +1644,7 @@
     const max = Math.round(row.getBoundingClientRect().width);
     const isText = fig.classList.contains('gal-txt');
     const ratio = r.height ? r.width / r.height : 1;
-    const sx = corner[1] === 'e' ? 1 : -1; const sy = corner[0] === 's' ? 1 : -1;
+    const sx = corner === 'e' || corner[1] === 'e' ? 1 : -1; const sy = corner[0] === 's' ? 1 : -1;
     const x0 = e.clientX; const y0 = e.clientY;
     const badge = document.createElement('span');
     badge.className = 'gal-badge';
@@ -1621,35 +1665,121 @@
       edit(() => { g.it.w = Math.round(w); });
     });
   }
+  // Moving an item: the box stays still while you drag, a copy follows the
+  // pointer and a bar shows where it will land. Nothing reflows until you let go,
+  // so the places under the pointer never jump around.
   function galMove(e, fig) {
     e.preventDefault();
     const row = fig.parentElement;
     const ref = fig.dataset.gi;
     const x0 = e.clientX; const y0 = e.clientY;
-    const isBreak = (el) => el && el.classList && el.classList.contains('gal-br');
-    const myBreak = isBreak(fig.previousElementSibling) ? fig.previousElementSibling : null;
-    let far = 0;
-    galDrag((ev) => {
-      far = Math.max(far, Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0));
-      if (far < 6) return;
-      fig.classList.add('dragging');
-      let best = null; let bd = Infinity; let after = false;
-      Array.prototype.forEach.call(row.children, (el) => {
-        if (el === fig || !el.classList.contains('gal-it')) return;
-        const r = el.getBoundingClientRect();
-        const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
-        const d = Math.hypot(ev.clientX - cx, (ev.clientY - cy) * 1.7);
-        if (d < bd) { bd = d; best = el; after = ev.clientX > cx; }
+    const scroller = $('#sbPlanet');
+    let far = 0, ghost = null, bar = null, drop = null, px = x0, py = y0, raf = 0;
+
+    // Where would the item land for a pointer at (x, y)? Returns the index to
+    // insert at (in the list without the dragged item) and where to draw the bar.
+    const target = (x, y) => {
+      const rr = row.getBoundingClientRect();
+      const its = Array.prototype.filter.call(row.querySelectorAll('.gal-it'), (el) => el !== fig)
+        .map((el) => ({ el, r: el.getBoundingClientRect(), k: galParts(el.dataset.gi).idx }));
+      if (!its.length) return null;
+      // group items into visual rows by their top edge
+      const lines = [];
+      its.forEach((o, n) => {
+        const L = lines[lines.length - 1];
+        if (L && Math.abs(o.r.top - L.top) < 4) { L.items.push({ ...o, n }); L.bottom = Math.max(L.bottom, o.r.bottom); }
+        else lines.push({ top: o.r.top, bottom: o.r.bottom, items: [{ ...o, n }] });
       });
-      if (!best) return;
-      const mark = isBreak(best.previousElementSibling) ? best.previousElementSibling : best;
-      row.insertBefore(fig, after ? best.nextSibling : mark);
-      if (myBreak) row.insertBefore(myBreak, fig);
+      // the row under the pointer, or the nearest one
+      let L = lines.find((l) => y >= l.top - 6 && y <= l.bottom + 6);
+      if (!L) L = lines.reduce((a, l) => (Math.min(Math.abs(y - l.top), Math.abs(y - l.bottom)) < Math.min(Math.abs(y - a.top), Math.abs(y - a.bottom)) ? l : a));
+      const wide = L.items.length === 1 && L.items[0].r.width > rr.width * 0.6;
+      if (wide) {
+        // a full-width item (often a title): above or below it
+        const o = L.items[0]; const before = y < (o.r.top + o.r.bottom) / 2;
+        return { at: before ? o.n : o.n + 1, rowStart: before, line: 'h', x: rr.left, y: before ? o.r.top - 3 : o.r.bottom + 3, w: rr.width };
+      }
+      let o = L.items.find((it) => x < it.r.left + it.r.width / 2);
+      if (o) {
+        return { at: o.n, rowStart: o === L.items[0], line: 'v', x: o.r.left - 4, y: L.top, h: L.bottom - L.top };
+      }
+      o = L.items[L.items.length - 1];
+      return { at: o.n + 1, rowStart: false, line: 'v', x: o.r.right + 4, y: L.top, h: L.bottom - L.top };
+    };
+    const showBar = (t) => {
+      if (!bar) { bar = document.createElement('div'); bar.className = 'gal-drop'; document.body.appendChild(bar); }
+      if (!t) { bar.style.display = 'none'; return; }
+      bar.style.display = 'block';
+      if (t.line === 'h') Object.assign(bar.style, { left: t.x + 'px', top: (t.y - 2) + 'px', width: t.w + 'px', height: '4px' });
+      else Object.assign(bar.style, { left: (t.x - 2) + 'px', top: t.y + 'px', width: '4px', height: t.h + 'px' });
+    };
+    const update = () => {
+      if (ghost) { ghost.style.left = px + 'px'; ghost.style.top = py + 'px'; }
+      drop = target(px, py);
+      showBar(drop);
+    };
+    // near the top or bottom edge, the page scrolls by itself
+    // (only once the pointer has been away from the edges, so starting a drag
+    // near the bottom does not scroll the page away from under you)
+    let armed = false;
+    const autoScroll = () => {
+      raf = 0;
+      if (!ghost || !scroller) return;
+      const r = scroller.getBoundingClientRect(), edge = 70;
+      if (!armed) { armed = py > r.top + edge && py < r.bottom - edge; if (!armed) return; }
+      let v = 0;
+      if (py < r.top + edge) v = -Math.ceil((r.top + edge - py) / 4);
+      else if (py > r.bottom - edge) v = Math.ceil((py - (r.bottom - edge)) / 4);
+      if (v) { scroller.scrollTop += v; update(); raf = requestAnimationFrame(autoScroll); }
+    };
+    galDrag((ev) => {
+      px = ev.clientX; py = ev.clientY;
+      far = Math.max(far, Math.abs(px - x0) + Math.abs(py - y0));
+      if (far < 6) return;
+      if (!ghost) {
+        fig.classList.add('dragging');
+        ghost = document.createElement('div');
+        ghost.className = 'gal-ghost';
+        const img = fig.querySelector('img');
+        if (img) { const c = img.cloneNode(); ghost.appendChild(c); }
+        else ghost.textContent = (fig.querySelector('.gal-txt-in') || {}).value || 'Text';
+        document.body.appendChild(ghost);
+        document.body.classList.add('gal-moving');
+      }
+      update();
+      if (!raf) raf = requestAnimationFrame(autoScroll);
     }, () => {
+      if (raf) cancelAnimationFrame(raf);
       fig.classList.remove('dragging');
+      document.body.classList.remove('gal-moving');
+      if (ghost) ghost.remove();
+      if (bar) bar.remove();
       if (far < 6) { if (!fig.classList.contains('gal-txt')) openLight(ref); return; }
-      const order = Array.prototype.map.call(row.querySelectorAll('.gal-it'), (el) => galParts(el.dataset.gi).idx);
-      blockEdit(galParts(ref).blkId, (blk) => { blk.items = order.map((k) => blk.items[k]).filter(Boolean); });
+      if (!drop) return;
+      const { blkId, idx } = galParts(ref);
+      blockEdit(blkId, (blk) => {
+        const items = blk.items;
+        const it = items[idx];
+        // the item that followed it keeps its row where it was
+        if (it.br && items[idx + 1] && !items[idx + 1].br && items[idx + 1].t !== 'text') items[idx + 1].br = true;
+        const rest = items.filter((_, k) => k !== idx);
+        const next = rest[drop.at];
+        if (it.t === 'text') {
+          it.br = true;
+        } else if (drop.line === 'h') {
+          // above or below a full-width item: it opens the row that starts there
+          it.br = true;
+          if (next && next.t !== 'text' && !drop.rowStart) next.br = false;
+        } else if (drop.rowStart && next) {
+          // at the start of a row: it opens that row
+          it.br = !!next.br;
+          next.br = false;
+        } else {
+          it.br = false;
+        }
+        rest.splice(drop.at, 0, it);
+        blk.items = rest;
+      });
     });
   }
   // ---------- maximized photo ----------
@@ -2579,6 +2709,8 @@ section.idea h3.t{margin:0 0 10px;font-size:26px;line-height:1.25;letter-spacing
         else if (k === 'link') addLink();
         return true;
       }
+      const le = t.closest('[data-link-edit]'); if (le) { editLink(le.dataset.linkEdit); return true; }
+      const km = t.closest('[data-kid-move]'); if (km) { const [id, d] = km.dataset.kidMove.split(':'); moveChild(id, +d); return true; }
       const up = t.closest('[data-blk-up]'); if (up) { moveBlock(up.dataset.blkUp, -1); return true; }
       const dn = t.closest('[data-blk-down]'); if (dn) { moveBlock(dn.dataset.blkDown, 1); return true; }
       const rm = t.closest('[data-blk-rm]'); if (rm) { removeBlock(rm.dataset.blkRm); return true; }

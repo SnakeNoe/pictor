@@ -5,7 +5,7 @@ Creative desktop app for Windows, built with Electron. It has two modules:
 - **Pixel Studio**: images to pixel art, pixel selection and editing tools, color panel (HEX, screen eyedropper, color names), harmonies, shade ramp, mix, image palette, classic palettes, grayscale and black & white, history and favorites, palette export, image export (PNG, WEBP, JPG, BMP, GIF, TIFF, ICO, SVG, PDF) and `.pxstudio` projects.
 - **Starboard**: idea boards connected like a family tree (parents, children, siblings, second parents and red strings), four zoom levels (Universe, Galaxy, Solar System, Planet), three themes (Galaxy, Corkboard, Sketchbook), search, path playback, minimap, trash, undo and `.starboard` boards.
   - Ideas hold text, images, videos, audio files, recorded voice notes, checklists and links.
-  - Photos share one image box: drag a photo to move it, drag any corner to resize it, click it to see it big. They flow and wrap on their own, a photo can be told to start a new row, and text rows can title the groups.
+  - Photos share one image box: drag a photo to move it, drag any corner to resize it, click it to see it big. They flow and wrap on their own, a photo can be told to start a new row, and text rows can title the groups. While you drag, a bar shows where the photo or text will land. Text rows take as many lines as they need; drag their right edge to make them narrower.
   - Paste (Ctrl+V) or drop images and files into the selected idea, or as a new unattached idea when nothing is selected.
   - Images travel both ways between Pixel Studio and Starboard.
   - Board templates (Mind map, Detective board, Storyboard, Moodboard), four automatic layouts, and export of the map to PNG, SVG, PDF or a Markdown outline.
@@ -15,7 +15,7 @@ Creative desktop app for Windows, built with Electron. It has two modules:
 
 ## Versions
 
-- **0.7.0**: Pixel Studio can turn an image to grayscale or to pure black & white (two colors), kept through resolution and color changes and saved in `.pxstudio`; the Starboard web page was redesigned around chapters and the full width of the screen, with a contents list, Previous / Next, a starry night mode, a photo viewer and lighter photos; idea cards in Solar System no longer try to show a photo thumbnail; a new installer replaces the installed version by itself (it closes Pictor if open and keeps your settings), so there is no need to uninstall first.
+- **0.7.0**: Pixel Studio can turn an image to grayscale or to pure black & white (two colors), kept through resolution and color changes and saved in `.pxstudio`; the Starboard web page was redesigned around chapters and the full width of the screen, with a contents list, Previous / Next, a starry night mode, a photo viewer and lighter photos; idea cards in Solar System no longer try to show a photo thumbnail; in Planet the side panel can reorder chapters (or the children of any idea), leaves out the title, text and Add bar already in the middle, and links can be edited; moving photos and texts inside an image box no longer flickers (a bar shows where they will land and the page scrolls by itself near the edges), and texts there grow with their lines and only get narrower from their right edge; a new installer replaces the installed version by itself (it closes Pictor if open and keeps your settings), so there is no need to uninstall first.
 - **0.6.1**: fixed audio and video not playing in the exported web page; the Theme menu can now show or hide the file names of photos, audio and video, here and in anything exported.
 - **0.6.0**: image boxes take text rows and can push a photo to a new row; the whole board exports as a PDF book or as one self-contained web page, one page or section per idea, with links between them.
 - **0.5.0**: photos in an idea share one image box, with free size and order (drag a corner to resize, drag the photo to move it, click to maximize); the Planet level can use the whole window; text boxes start one line tall and grow; Ctrl+V pastes a screenshot straight into the open idea, even while the cursor is in its title or text; fixed a bug where closing the app did not ask to save a board whose only idea held images, audio or links.
@@ -58,7 +58,7 @@ Both keep working when you change the resolution or the number of colors, are sa
 
 ## Long boards and the web page (Starboard)
 
-For a long story, put one idea per chapter under the start and let each chapter grow its own path. 15 chapters of about 7 ideas each (around 100 ideas) work smoothly. **Tidy up → Tree · left to right** shows each chapter as its own row. **Export → Web page** turns every chapter into a numbered section of the page.
+For a long story, put one idea per chapter under the start and let each chapter grow its own path. 15 chapters of about 7 ideas each (around 100 ideas) work smoothly. **Tidy up → Tree · left to right** shows each chapter as its own row. **Export → Web page** turns every chapter into a numbered section of the page. To change the order of the chapters, open the start idea in **Planet** and use the arrows under **Chapter order** in the side panel; the same works for the children of any idea.
 
 ## Where things are stored
 

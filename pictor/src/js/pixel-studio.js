@@ -43,7 +43,7 @@
     return Object.assign({
       id: uid++, name: 'Untitled', filePath: null, dirty: true, base: null, res: 32, nColors: 16,
       palette: [], w: 0, h: 0, px: [], edits: {}, sel: new Set(), undo: [], redo: [], classic: null,
-      view: null, saveTimer: null, _img: null,
+      view: null, saveTimer: null, _img: null, tone: null,
     }, o);
   }
 
@@ -67,6 +67,7 @@
     if (p.base) {
       const img = await baseImage(p);
       const data = PS.downscale(img, w, h);
+      if (p.tone) PS.applyTone(data, p.tone);
       if (requantize || !p.palette.length) p.palette = PS.quantize(data, p.nColors);
       px = PS.cleanEdges(PS.mapToPalette(data, p.palette), w, h);
     }
@@ -133,7 +134,7 @@
   function serialize(p) {
     return {
       app: 'PixelStudio', version: 1, name: p.name, base: p.base, res: p.res, nColors: p.nColors,
-      palette: p.palette, w: p.w, h: p.h, px: p.px, edits: p.edits, sel: [...p.sel], classic: p.classic, view: p.view,
+      palette: p.palette, w: p.w, h: p.h, px: p.px, edits: p.edits, sel: [...p.sel], classic: p.classic, tone: p.tone, view: p.view,
     };
   }
 
@@ -170,7 +171,7 @@
     const p = makeProject({
       name: baseName(r.filePath), filePath: r.filePath, dirty: false, base: d.base || null, res: d.res,
       nColors: d.nColors, palette: d.palette || [], w: d.w, h: d.h, px: d.px, edits: d.edits || {},
-      sel: new Set(d.sel || []), classic: d.classic || null, view: d.view || null,
+      sel: new Set(d.sel || []), classic: d.classic || null, tone: d.tone || null, view: d.view || null,
     });
     st.projects.push(p);
     st.active = st.projects.length - 1;
@@ -222,7 +223,7 @@
 
   // ================= undo =================
   function snap(p) {
-    return { px: p.px.slice(), edits: { ...p.edits }, w: p.w, h: p.h, res: p.res, nColors: p.nColors, palette: p.palette.slice(), classic: p.classic };
+    return { px: p.px.slice(), edits: { ...p.edits }, w: p.w, h: p.h, res: p.res, nColors: p.nColors, palette: p.palette.slice(), classic: p.classic, tone: p.tone };
   }
   function pushUndo(p) {
     p.undo.push(snap(p));
@@ -231,7 +232,7 @@
   }
   function restore(p, s) {
     const sized = s.w !== p.w || s.h !== p.h;
-    Object.assign(p, { px: s.px.slice(), edits: { ...s.edits }, w: s.w, h: s.h, res: s.res, nColors: s.nColors, palette: s.palette.slice(), classic: s.classic });
+    Object.assign(p, { px: s.px.slice(), edits: { ...s.edits }, w: s.w, h: s.h, res: s.res, nColors: s.nColors, palette: s.palette.slice(), classic: s.classic, tone: s.tone || null });
     if (sized) p.sel = new Set();
     markDirty(p);
     rebuildOff();
@@ -824,10 +825,44 @@
     pushUndo(p);
     p.edits = {};
     p.classic = null;
+    p.tone = null;
     if (p.base) await regenerate(p, { requantize: true });
     else p.px = new Array(p.w * p.h).fill(null);
     markDirty(p); rebuildOff(); renderAll();
   }
+  // ================= tone: grayscale, black & white =================
+  // The tone is kept with the project and applied to the original image every
+  // time the pixels are rebuilt, so resolution and color changes keep it.
+  async function toneSource(p) {
+    if (p.base) return PS.downscale(await baseImage(p), p.w, p.h);
+    return PS.pixelsToImageData(p.px, p.w, p.h, 1);
+  }
+  async function setTone(p, tone, msg) {
+    pushUndo(p);
+    p.tone = tone;
+    p.classic = null;
+    for (const k in p.edits) if (p.edits[k]) p.edits[k] = PS.toneHex(p.edits[k], tone);
+    if (p.base) await regenerate(p, { requantize: true });
+    else p.px = p.px.map((c) => PS.toneHex(c, tone));
+    markDirty(p); rebuildOff(); renderAll();
+    toast(msg + ' (Ctrl+Z to undo)');
+  }
+  async function toGrayscale() {
+    const p = proj();
+    if (!p) { toast('Open or draw an image first'); return; }
+    if (p.tone && p.tone.mode === 'gray') { toast('This image is already in grayscale'); return; }
+    // A drawing with no original image has no shades left once it is black & white.
+    if (p.tone && p.tone.mode === 'bw' && !p.base) { toast('Black & white has no shades left: use Ctrl+Z first'); return; }
+    await setTone(p, { mode: 'gray' }, 'Converted to grayscale');
+  }
+  async function toBlackWhite() {
+    const p = proj();
+    if (!p) { toast('Open or draw an image first'); return; }
+    if (p.tone && p.tone.mode === 'bw') { toast('This image is already black & white'); return; }
+    const cut = PS.otsuCut(await toneSource(p));
+    await setTone(p, { mode: 'bw', cut }, 'Converted to black & white, only 2 colors');
+  }
+
   async function changeResolution(v) {
     const p = proj();
     if (!p || v === p.res) return;
@@ -936,6 +971,8 @@
     $('#mixUse').addEventListener('click', () => setColor(mixHex()));
     $('#classicTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-classic]'); if (b) { st.classic = b.dataset.classic; renderImageSections(); } });
     $('#convertPal').addEventListener('click', convertClassic);
+    $('#toGray').addEventListener('click', toGrayscale);
+    $('#toBW').addEventListener('click', toBlackWhite);
     $('#resetImg').addEventListener('click', resetImage);
     $('#copyHex').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(st.cur); toast('Copied ' + st.cur); } catch { toast('Could not copy'); }

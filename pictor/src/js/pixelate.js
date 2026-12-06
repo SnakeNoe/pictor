@@ -217,5 +217,63 @@
     return out;
   }
 
-  Object.assign(PS, { loadImage, shrinkToDataURL, downscale, quantize, mapToPalette, cleanEdges, pixelsToImageData });
+  // ---------- tone: grayscale and black & white ----------
+  // A tone is null, { mode: 'gray' } (shades of gray) or { mode: 'bw', cut }
+  // (only pure black and pure white, split at brightness `cut`).
+  const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+  function toneRGB(r, g, b, tone) {
+    const y = luma(r, g, b);
+    if (tone.mode === 'bw') return y >= (tone.cut ?? 128) ? [255, 255, 255] : [0, 0, 0];
+    const v = Math.round(y);
+    return [v, v, v];
+  }
+
+  // Changes the ImageData in place.
+  function applyTone(imageData, tone) {
+    if (!tone) return imageData;
+    const d = imageData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const c = toneRGB(d[i], d[i + 1], d[i + 2], tone);
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+    }
+    return imageData;
+  }
+
+  function toneHex(hex, tone) {
+    if (!hex || !tone) return hex;
+    return PS.rgbToHex(...toneRGB(...PS.hexToRgb(hex), tone));
+  }
+
+  // Otsu's threshold: the brightness that best splits the picture into a dark
+  // and a light group, so black & white keeps the shapes of each image.
+  function otsuCut(imageData) {
+    const hist = new Float64Array(256), d = imageData.data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      hist[Math.round(luma(d[i], d[i + 1], d[i + 2]))]++; n++;
+    }
+    if (!n) return 128;
+    let sumAll = 0;
+    for (let y = 0; y < 256; y++) sumAll += y * hist[y];
+    let wB = 0, sumB = 0, best = -1, cut = 128;
+    for (let y = 0; y < 256; y++) {
+      wB += hist[y];
+      if (!wB) continue;
+      const wF = n - wB;
+      if (!wF) break;
+      sumB += y * hist[y];
+      const mB = sumB / wB, mF = (sumAll - sumB) / wF;
+      const between = wB * wF * (mB - mF) ** 2;
+      if (between > best) { best = between; cut = y + 1; }
+    }
+    return cut;
+  }
+
+  Object.assign(PS, {
+    loadImage, shrinkToDataURL, downscale, quantize, mapToPalette, cleanEdges, pixelsToImageData,
+    applyTone, toneHex, otsuCut,
+  });
 })();
